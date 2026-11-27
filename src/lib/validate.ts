@@ -1,0 +1,47 @@
+import { DEFAULT_EVENT, type Point, type Stroke } from "./types";
+
+export const LIMITS = {
+  nameMax: 30,
+  strokesMax: 400,
+  pointsMax: 20000,
+};
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const EVENT = /^[a-z0-9-]{1,32}$/;
+
+export function parseEvent(v: unknown): string {
+  return typeof v === "string" && EVENT.test(v) ? v : DEFAULT_EVENT;
+}
+
+export function cleanName(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const n = v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, LIMITS.nameMax);
+  return n.length > 0 ? n : null;
+}
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+
+export function cleanStrokes(v: unknown): Stroke[] | null {
+  if (!Array.isArray(v) || v.length === 0 || v.length > LIMITS.strokesMax) return null;
+  let total = 0;
+  const out: Stroke[] = [];
+  for (const s of v) {
+    if (!s || typeof s !== "object") return null;
+    const { color, size, points } = s as Record<string, unknown>;
+    if (typeof color !== "string" || !HEX.test(color)) return null;
+    if (typeof size !== "number" || !Number.isFinite(size)) return null;
+    if (!Array.isArray(points) || points.length === 0) return null;
+    total += points.length;
+    if (total > LIMITS.pointsMax) return null;
+    const pts: Point[] = [];
+    for (const p of points) {
+      if (!Array.isArray(p) || p.length < 3) return null;
+      const [x, y, t] = p;
+      if (![x, y, t].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+      pts.push([r4(clamp01(x)), r4(clamp01(y)), Math.max(0, Math.round(t))]);
+    }
+    out.push({ color: color.toLowerCase(), size: r4(Math.min(0.2, Math.max(0.001, size))), points: pts });
+  }
+  return out;
+}

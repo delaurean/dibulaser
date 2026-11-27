@@ -1,0 +1,243 @@
+.app {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  gap: 10px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.logo {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.canvasWrap {
+  position: relative;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #000, 0 0 40px rgba(61, 255, 176, 0.06);
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  border-radius: 6px;
+}
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #444;
+  font-size: 15px;
+  pointer-events: none;
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.label {
+  font-size: 14px;
+  color: var(--muted);
+  width: 72px;
+}
+.value {
+  width: 28px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.slider {
+  flex: 1;
+  min-width: 0;
+}
+.dotBox {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+.dot {
+  border-radius: 50%;
+  max-width: 28px;
+  max-height: 28px;
+}
+
+.swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  width: 100%;
+}
+.swatch {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  padding: 0;
+  border: 2px solid transparent;
+  outline: 2px solid transparent;
+  position: relative;
+}
+.swatch.active {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.custom {
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+  cursor: pointer;
+  overflow: hidden;
+}
+.custom input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 128px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.knob {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: #333;
+  position: relative;
+  transition: background 0.2s;
+}
+.knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #999;
+  transition: transform 0.2s, background 0.2s;
+}
+.on .knob {
+  background: var(--accent);
+}
+.on .knob::after {
+  transform: translateX(12px);
+  background: #000;
+}
+
+.actions {
+  gap: 8px;
+}
+.actions button {
+  flex: 1;
+  white-space: nowrap;
+  padding: 11px 8px;
+}
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10;
+}
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: env(safe-area-inset-bottom);
+}
+.card h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+.cardActions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.cardActions button.primary {
+  flex: 1;
+}
+
+@media (min-width: 820px) and (orientation: landscape) {
+  .app {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    grid-template-rows: auto 1fr;
+    padding: 20px;
+    gap: 16px;
+  }
+  .header {
+    grid-column: 1 / -1;
+  }
+  .tools {
+    align-self: center;
+  }
+}

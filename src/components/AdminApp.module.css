@@ -1,0 +1,194 @@
+.app {
+  min-height: 100dvh;
+  padding: 20px 16px 40px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.logo {
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--accent);
+}
+.sub {
+  color: var(--muted);
+}
+.status {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+.ok {
+  color: var(--accent);
+}
+.off {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.topActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.linkBtn {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 10px 16px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+}
+.tabOn {
+  background: var(--text);
+  color: #000;
+  border-color: var(--text);
+}
+.count {
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.bar input {
+  min-width: 0;
+  width: 260px;
+  max-width: 100%;
+}
+
+.empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 80px 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.card.hidden .thumbBtn {
+  opacity: 0.35;
+}
+.thumbBtn {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  transition: opacity 0.2s;
+}
+.badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 11px;
+  background: var(--danger);
+  color: #000;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.meta {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 4px;
+  gap: 2px;
+  min-width: 0;
+}
+.meta strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meta span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cardActions {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px 10px;
+}
+.cardActions button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.cardActions button:first-child {
+  flex: 1;
+}
+.show {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 20;
+}
+.modalCard {
+  width: min(560px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.modalFoot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  flex-wrap: wrap;
+}
+.modalFoot span,
+.modalFoot code {
+  color: var(--muted);
+  font-size: 13px;
+  flex: 1;
+  word-break: break-all;
+}
+.qr {
+  display: block;
+  width: 100%;
+  background: #fff;
+}
