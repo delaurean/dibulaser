@@ -1,15 +1,34 @@
-import { DEFAULT_EVENT, DEFAULT_SETTINGS, SPEED_MAX, type PlayerSettings, type Point, type Stroke } from "./types";
+import {
+  DEFAULT_EVENT,
+  DEFAULT_SETTINGS,
+  ROT_LIMIT,
+  ROT_SECONDS,
+  SPEED_MAX,
+  type PlayerSettings,
+  type Point,
+  type Stroke,
+} from "./types";
 
-/** Completa y limita unos ajustes (lo que falte o sea inválido queda en su valor por defecto). */
+/** Completa y limita unos ajustes (lo que falte o sea inválido queda como estaba / por defecto). */
 export function cleanSettings(v: unknown, base: PlayerSettings = DEFAULT_SETTINGS): PlayerSettings {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
-  const speed =
-    typeof o.speed === "number" && Number.isFinite(o.speed)
-      ? Math.round(Math.min(SPEED_MAX, Math.max(0, o.speed)) * 100) / 100
-      : base.speed;
-  const names = typeof o.names === "boolean" ? o.names : base.names;
-  const updatedAt = typeof o.updatedAt === "number" && Number.isFinite(o.updatedAt) ? o.updatedAt : base.updatedAt;
-  return { speed, names, updatedAt };
+  const num = (key: keyof PlayerSettings, min: number, max: number, decimals = 2): number => {
+    const x = o[key];
+    if (typeof x !== "number" || !Number.isFinite(x)) return base[key] as number;
+    const f = 10 ** decimals;
+    return Math.round(Math.min(max, Math.max(min, x)) * f) / f;
+  };
+  const bool = (key: keyof PlayerSettings): boolean => (typeof o[key] === "boolean" ? (o[key] as boolean) : (base[key] as boolean));
+  return {
+    speed: num("speed", 0, SPEED_MAX),
+    names: bool("names"),
+    rotate: bool("rotate"),
+    rotFrom: num("rotFrom", -ROT_LIMIT, ROT_LIMIT, 0),
+    rotTo: num("rotTo", -ROT_LIMIT, ROT_LIMIT, 0),
+    rotSeconds: num("rotSeconds", ROT_SECONDS.min, ROT_SECONDS.max, 1),
+    depth: num("depth", 0, 1),
+    updatedAt: num("updatedAt", 0, Number.MAX_SAFE_INTEGER, 0),
+  };
 }
 
 export const LIMITS = {

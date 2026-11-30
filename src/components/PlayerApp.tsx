@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buildTimeline, drawTimelineAt, type Timeline } from "@/lib/draw";
+import { buildTimeline, drawTimelineAt, rotateY, rotationAngle, type Timeline } from "@/lib/draw";
 import { fetchList, getDrawing, peekDrawing } from "@/lib/client";
 import { DEFAULT_SETTINGS, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import s from "./PlayerApp.module.css";
@@ -47,6 +47,7 @@ type Hud = {
   random: boolean;
   names: boolean;
   speed: number;
+  rot: string;
 };
 
 const read = <T,>(key: string, fallback: T): T => {
@@ -74,6 +75,7 @@ export default function PlayerApp() {
     random: false,
     names: true,
     speed: 1,
+    rot: "OFF",
   });
   const [showHud, setShowHud] = useState(false);
   const [hint, setHint] = useState(true);
@@ -103,6 +105,7 @@ export default function PlayerApp() {
     let current: Current | null = null;
     let phase: Phase = "idle";
     let phaseStart = 0;
+    let rotStart = 0; // cada dibujo empieza a girar desde el ángulo de inicio
     let idleSince = 0;
     let frozenT = 0;
     let fadeDur = cfg.fade;
@@ -128,6 +131,9 @@ export default function PlayerApp() {
         random,
         names: showNames(),
         speed: settings.speed,
+        rot: settings.rotate
+          ? `${settings.rotFrom}° → ${settings.rotTo}° en ${settings.rotSeconds} s · profundidad ${Math.round(settings.depth * 100)}%`
+          : "OFF",
       });
     };
 
@@ -203,6 +209,7 @@ export default function PlayerApp() {
         // velocidad 0 (o en pausa): sale ya el dibujo terminado
         phase = speed === 0 || pausedAt !== null ? "hold" : "draw";
         phaseStart = clock();
+        rotStart = phaseStart;
       } catch {
         // sin datos (offline y sin caché): saltar
         shown.add(next.id);
@@ -334,10 +341,17 @@ export default function PlayerApp() {
       const ox = (W - side) / 2;
       const oy = (H - nameBand - side) / 2;
       ctx.globalAlpha = alpha;
-      ctx.save();
-      ctx.translate(ox, oy);
-      drawTimelineAt(ctx, tl, t, side, side);
-      ctx.restore();
+      if (settings.rotate) {
+        // rotación 3D sobre el eje Y, con perspectiva y capas de profundidad
+        const deg = rotationAngle(settings.rotFrom, settings.rotTo, settings.rotSeconds, (now - rotStart) / 1000);
+        const xfFor = rotateY({ cx: ox + side / 2, cy: oy + side / 2, side, deg, depth: settings.depth, count: tl.strokes.length });
+        drawTimelineAt(ctx, tl, t, side, side, xfFor, Math.cos((deg * Math.PI) / 180) < 0);
+      } else {
+        ctx.save();
+        ctx.translate(ox, oy);
+        drawTimelineAt(ctx, tl, t, side, side);
+        ctx.restore();
+      }
 
       if (names) {
         const fs = Math.max(14, Math.min(W, H) * 0.04);
@@ -427,6 +441,7 @@ export default function PlayerApp() {
             {hud.paused ? "⏸ En pausa" : "▶ Reproduciendo"} · Aleatorio {on(hud.random)} · Nombre {on(hud.names)} · Velocidad{" "}
             {hud.speed === 0 ? "0 (sin animación)" : `${hud.speed}×`}
           </span>
+          <span>Rotación 3D: {hud.rot}</span>
           <hr />
           <span>Espacio pausa · B anterior · N siguiente · M nombre · R aleatorio · H panel · F pantalla completa</span>
           <span className={s.small}>

@@ -94,6 +94,45 @@
   transform: translateX(12px);
   background: #000;
 }
+.sub {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 10px;
+}
+.number {
+  width: 72px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  outline: none;
+}
+.number:focus {
+  border-color: var(--accent);
+}
+.angles {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.unit {
+  color: var(--muted);
+  font-size: 14px;
+}
+.note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
 .keys {
   margin: 0;
   font-size: 13px;

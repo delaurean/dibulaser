@@ -44,9 +44,29 @@ export type PlayerSettings = {
   speed: number;
   /** mostrar el nombre debajo del dibujo */
   names: boolean;
+  /** rotación 3D sobre el eje Y (vertical) */
+  rotate: boolean;
+  /** ángulo de inicio y de final (grados, −360..360). Si la diferencia es una vuelta entera, gira sin parar; si no, va y vuelve */
+  rotFrom: number;
+  rotTo: number;
+  /** segundos que tarda en ir del ángulo de inicio al de final */
+  rotSeconds: number;
+  /** separación en profundidad entre trazos al girar (0 = plano, 1 = máxima) */
+  depth: number;
   /** cuándo se cambiaron por última vez (ms) */
   updatedAt: number;
 };
 
-export const DEFAULT_SETTINGS: PlayerSettings = { speed: 1, names: true, updatedAt: 0 };
+export const DEFAULT_SETTINGS: PlayerSettings = {
+  speed: 1,
+  names: true,
+  rotate: false,
+  rotFrom: 0,
+  rotTo: 360,
+  rotSeconds: 10,
+  depth: 0.4,
+  updatedAt: 0,
+};
 export const SPEED_MAX = 4;
+export const ROT_LIMIT = 360;
+export const ROT_SECONDS = { min: 1, max: 120 };

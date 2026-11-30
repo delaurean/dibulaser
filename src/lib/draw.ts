@@ -32,22 +32,76 @@ export function simplify(points: Point[], eps: number): Point[] {
   return points.filter((_, i) => keep[i]);
 }
 
+/**
+ * Cómo pasar coordenadas 0..1 del dibujo a píxeles, y cuánto escalar el grosor.
+ * Sin Xf se dibuja plano: (x, y) → (x·w, y·h).
+ */
+export type Xf = { map: (x: number, y: number) => [number, number]; width: number };
+
+const flat = (w: number, h: number) => (x: number, y: number): [number, number] => [x * w, y * h];
+
 /** Traza un trazo suave (curvas cuadráticas por puntos medios) en un contexto canvas. */
-export function strokePath(ctx: CanvasRenderingContext2D, pts: Point[], w: number, h: number) {
+export function strokePath(ctx: CanvasRenderingContext2D, pts: Point[], w: number, h: number, xf?: Xf) {
+  const P = xf?.map ?? flat(w, h);
   ctx.beginPath();
+  const [x0, y0] = P(pts[0][0], pts[0][1]);
+  ctx.moveTo(x0, y0);
   if (pts.length === 1) {
-    ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
-    ctx.lineTo(pts[0][0] * w + 0.01, pts[0][1] * h);
+    ctx.lineTo(x0 + 0.01, y0);
     return;
   }
-  ctx.moveTo(pts[0][0] * w, pts[0][1] * h);
   for (let i = 1; i < pts.length - 1; i++) {
-    const mx = ((pts[i][0] + pts[i + 1][0]) / 2) * w;
-    const my = ((pts[i][1] + pts[i + 1][1]) / 2) * h;
-    ctx.quadraticCurveTo(pts[i][0] * w, pts[i][1] * h, mx, my);
+    const [cx, cy] = P(pts[i][0], pts[i][1]);
+    const [mx, my] = P((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    ctx.quadraticCurveTo(cx, cy, mx, my);
   }
   const last = pts[pts.length - 1];
-  ctx.lineTo(last[0] * w, last[1] * h);
+  const [lx, ly] = P(last[0], last[1]);
+  ctx.lineTo(lx, ly);
+}
+
+// ---------- Rotación 3D (eje Y) ----------
+
+/**
+ * Ángulo (grados) tras `elapsed` segundos. Si de inicio a final hay vueltas enteras
+ * (0→360, −360→360…) gira sin parar; si no (−40→40, 0→180…) va y vuelve con suavidad.
+ */
+export function rotationAngle(from: number, to: number, seconds: number, elapsed: number): number {
+  const span = to - from;
+  if (span === 0 || seconds <= 0) return from;
+  const p = elapsed / seconds;
+  if (Math.abs(span) % 360 === 0) return from + span * (p % 1);
+  const ph = p % 2;
+  const f = ph < 1 ? ph : 2 - ph;
+  return from + (span * (1 - Math.cos(Math.PI * f))) / 2;
+}
+
+/**
+ * Proyección con perspectiva de un dibujo girando sobre el eje vertical (Y).
+ * Cada trazo i de `count` flota a una profundidad distinta (el primero al fondo, el último delante),
+ * pero a 0° todas las capas coinciden exactamente con el dibujo plano.
+ */
+export function rotateY(o: { cx: number; cy: number; side: number; deg: number; depth: number; count: number }): (i: number) => Xf {
+  const th = (o.deg * Math.PI) / 180;
+  const cos = Math.cos(th);
+  const sin = Math.sin(th);
+  const D = o.side * 2.5; // distancia de la cámara
+  const spread = o.depth * o.side * 0.6;
+  return (i) => {
+    const z = o.count > 1 ? (i / (o.count - 1) - 0.5) * spread : 0;
+    const k = (D - z) / D; // compensa la perspectiva para que de frente encaje
+    return {
+      map: (x, y) => {
+        const X = (x - 0.5) * o.side * k;
+        const Y = (y - 0.5) * o.side * k;
+        const Xr = X * cos + z * sin;
+        const Zr = -X * sin + z * cos;
+        const p = D / (D - Zr);
+        return [o.cx + Xr * p, o.cy + Y * p];
+      },
+      width: (k * D) / (D - z * cos),
+    };
+  };
 }
 
 // ---------- Pincel arcoíris ----------
@@ -131,29 +185,35 @@ export function rainbowChunks(s: Stroke, pts: Point[], deg: number): Chunk[] {
 // los trazos terminados no cambian: se calculan una vez por trazo
 const chunkCache = new WeakMap<Point[], Chunk[]>();
 
-export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number, pts = s.points) {
+export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number, pts = s.points, xf?: Xf) {
   if (!pts.length) return;
-  ctx.lineWidth = Math.max(1, s.size * w);
+  ctx.lineWidth = Math.max(1, s.size * w * (xf?.width ?? 1));
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   if (s.rainbow) {
+    // el color se calcula sobre el dibujo plano (no cambia al girar) y luego se proyecta
     let chunks = pts === s.points ? chunkCache.get(pts) : undefined;
     if (!chunks) {
       chunks = rainbowChunks(s, pts, 4);
       if (pts === s.points) chunkCache.set(pts, chunks);
     }
+    const P = xf?.map ?? flat(w, h);
     for (const c of chunks) {
       ctx.strokeStyle = c.color;
       ctx.beginPath();
-      ctx.moveTo(c.xy[0][0] * w, c.xy[0][1] * h);
-      if (c.xy.length === 1) ctx.lineTo(c.xy[0][0] * w + 0.01, c.xy[0][1] * h);
-      for (let i = 1; i < c.xy.length; i++) ctx.lineTo(c.xy[i][0] * w, c.xy[i][1] * h);
+      const [x0, y0] = P(c.xy[0][0], c.xy[0][1]);
+      ctx.moveTo(x0, y0);
+      if (c.xy.length === 1) ctx.lineTo(x0 + 0.01, y0);
+      for (let i = 1; i < c.xy.length; i++) {
+        const [x, y] = P(c.xy[i][0], c.xy[i][1]);
+        ctx.lineTo(x, y);
+      }
       ctx.stroke();
     }
     return;
   }
   ctx.strokeStyle = s.color;
-  strokePath(ctx, pts, w, h);
+  strokePath(ctx, pts, w, h, xf);
   ctx.stroke();
 }
 
@@ -197,25 +257,42 @@ export function buildTimeline(
 }
 
 /** Dibuja el estado de la línea de tiempo en el instante `t` (ms). */
-export function drawTimelineAt(ctx: CanvasRenderingContext2D, tl: Timeline, t: number, w: number, h: number) {
-  for (const s of tl.strokes) {
+/**
+ * Dibuja el estado de la línea de tiempo en el instante `t` (ms).
+ * Opcional: `xfFor(i)` proyecta cada trazo (rotación 3D) y `backToFront` invierte el orden
+ * de pintado (cuando el dibujo se ve por detrás, los primeros trazos quedan delante).
+ */
+export function drawTimelineAt(
+  ctx: CanvasRenderingContext2D,
+  tl: Timeline,
+  t: number,
+  w: number,
+  h: number,
+  xfFor?: (i: number) => Xf,
+  backToFront = false,
+) {
+  const visible: { i: number; s: Stroke; pts: Point[] }[] = [];
+  for (let i = 0; i < tl.strokes.length; i++) {
+    const s = tl.strokes[i];
     const pts = s.points;
     if (pts[0][2] > t) break;
     if (pts[pts.length - 1][2] <= t) {
-      drawStroke(ctx, s, w, h);
+      visible.push({ i, s, pts });
       continue;
     }
     // trazo en curso: puntos hasta t + punto interpolado
-    let i = 1;
-    while (i < pts.length && pts[i][2] <= t) i++;
-    const partial = pts.slice(0, i);
-    const a = pts[i - 1];
-    const b = pts[i];
+    let j = 1;
+    while (j < pts.length && pts[j][2] <= t) j++;
+    const partial = pts.slice(0, j);
+    const a = pts[j - 1];
+    const b = pts[j];
     const f = (t - a[2]) / Math.max(1, b[2] - a[2]);
     partial.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, t]);
-    drawStroke(ctx, s, w, h, partial);
+    visible.push({ i, s, pts: partial });
     break;
   }
+  if (backToFront) visible.reverse();
+  for (const v of visible) drawStroke(ctx, v.s, w, h, v.pts, xfFor?.(v.i));
 }
 
 // ---------- Export SVG ----------
