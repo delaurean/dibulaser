@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { fetchList, getDrawing, readEvent, removeDrawing, setStatus, timeAgo } from "@/lib/client";
+import { HttpError, fetchList, getDrawing, readEvent, removeDrawing, setStatus, timeAgo } from "@/lib/client";
 import { toSVG } from "@/lib/draw";
 import type { Drawing, DrawingMeta, Status } from "@/lib/types";
 import { Replay, Thumb } from "./Thumb";
@@ -19,6 +19,11 @@ function download(filename: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// recarga completa a propósito: así la sesión se comprueba de nuevo en el servidor
+// eslint-disable-next-line @next/next/no-location-assign-relative-destination
+const goLogin = () => window.location.assign(`/admin/login${window.location.search}`);
+const isUnauthorized = (e: unknown) => e instanceof HttpError && e.status === 401;
+
 const fileName = (m: { name: string; id: string }) => `${m.name.replace(/[^\w-]+/g, "_").slice(0, 30) || "dibujo"}-${m.id}`;
 
 export default function AdminApp() {
@@ -31,12 +36,26 @@ export default function AdminApp() {
   const [preview, setPreview] = useState<Drawing | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [qr, setQr] = useState<{ url: string; img: string } | null>(null);
+  const [hasPassword, setHasPassword] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/admin/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((s) => setHasPassword(s.mode === "password"))
+      .catch(() => {});
+  }, []);
+
+  const logout = async () => {
+    await fetch("/api/admin/logout", { method: "POST" }).catch(() => {});
+    goLogin();
+  };
 
   const refresh = useCallback(async () => {
     try {
       setItems(await fetchList(event));
       setOnline(true);
-    } catch {
+    } catch (e) {
+      if (isUnauthorized(e)) return goLogin();
       setOnline(false);
     }
     setNow(Date.now());
@@ -73,7 +92,8 @@ export default function AdminApp() {
     setItems((xs) => xs.map((x) => (x.id === m.id ? { ...x, status: next } : x)));
     try {
       await setStatus(event, m.id, next);
-    } catch {
+    } catch (e) {
+      if (isUnauthorized(e)) return goLogin();
       refresh();
     }
   };
@@ -90,7 +110,8 @@ export default function AdminApp() {
     if (preview?.id === m.id) setPreview(null);
     try {
       await removeDrawing(event, m.id);
-    } catch {
+    } catch (e) {
+      if (isUnauthorized(e)) return goLogin();
       refresh();
     }
   };
@@ -130,6 +151,7 @@ export default function AdminApp() {
           <a className={s.linkBtn} href={playerUrl} target="_blank" rel="noreferrer">
             Abrir player ↗
           </a>
+          {hasPassword && <button onClick={logout}>Salir</button>}
         </div>
       </header>
 

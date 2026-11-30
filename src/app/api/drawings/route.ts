@@ -1,13 +1,16 @@
 import type { NextRequest } from "next/server";
+import { isAdmin } from "@/lib/auth";
 import { errorResponse, getStore } from "@/lib/store";
 import { cleanName, cleanStrokes, parseEvent } from "@/lib/validate";
 import type { Drawing, DrawingMeta } from "@/lib/types";
 
 // Lista de metadatos (ligera). Los trazos se piden por id y se cachean.
+// El público (player) solo ve los visibles; el admin con sesión ve también los ocultos.
 export async function GET(req: NextRequest) {
   const event = parseEvent(req.nextUrl.searchParams.get("event"));
   try {
-    const items = await getStore().list(event);
+    const all = await getStore().list(event);
+    const items = isAdmin(req) ? all : all.filter((i) => i.status === "visible");
     return Response.json({ event, items }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return errorResponse(e);

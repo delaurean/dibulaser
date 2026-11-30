@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { isAdmin, unauthorized } from "@/lib/auth";
 import { errorResponse, getStore } from "@/lib/store";
 import { parseEvent } from "@/lib/validate";
 
@@ -14,7 +15,9 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/drawings/[i
   }
 }
 
+// Moderar (ocultar / mostrar / borrar) solo con sesión de admin
 export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/drawings/[id]">) {
+  if (!isAdmin(req)) return unauthorized();
   const { id } = await ctx.params;
   const body = await req.json().catch(() => ({}));
   const status = body.status;
@@ -31,6 +34,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/drawings/[
 }
 
 export async function DELETE(req: NextRequest, ctx: RouteContext<"/api/drawings/[id]">) {
+  if (!isAdmin(req)) return unauthorized();
   const { id } = await ctx.params;
   try {
     await getStore().remove(parseEvent(req.nextUrl.searchParams.get("event")), id);

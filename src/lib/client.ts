@@ -1,12 +1,21 @@
 "use client";
 import type { Drawing, DrawingMeta, Status } from "./types";
 
+/** Error de una petición con su código HTTP (401 = falta iniciar sesión en el admin). */
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number) {
+    super(`Error ${status}`);
+    this.status = status;
+  }
+}
+
 const cache = new Map<string, Drawing>();
 const pending = new Map<string, Promise<Drawing>>();
 
 export async function fetchList(event: string): Promise<DrawingMeta[]> {
   const res = await fetch(`/api/drawings?event=${encodeURIComponent(event)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status);
   // respuesta servida por el Service Worker desde caché = sin conexión
   if (res.headers.get("X-DL-Offline")) throw new Error("offline");
   return (await res.json()).items;
@@ -20,7 +29,7 @@ export function getDrawing(id: string): Promise<Drawing> {
   if (!p) {
     p = fetch(`/api/drawings/${id}`)
       .then((r) => {
-        if (!r.ok) throw new Error(`Error ${r.status}`);
+        if (!r.ok) throw new HttpError(r.status);
         return r.json() as Promise<Drawing>;
       })
       .then((d) => {
@@ -41,12 +50,12 @@ export async function setStatus(event: string, id: string, status: Status) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ event, status }),
   });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status);
 }
 
 export async function removeDrawing(event: string, id: string) {
   const res = await fetch(`/api/drawings/${id}?event=${encodeURIComponent(event)}`, { method: "DELETE" });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status);
   cache.delete(id);
 }
 
