@@ -50,12 +50,109 @@ export function strokePath(ctx: CanvasRenderingContext2D, pts: Point[], w: numbe
   ctx.lineTo(last[0] * w, last[1] * h);
 }
 
+// ---------- Pincel arcoíris ----------
+
+/** Grados de tono por ancho de lienzo recorrido: 720 = el arcoíris entero cada medio ancho. */
+export const RAINBOW_K = 720;
+
+/** Color de un tono (saturación total, luminosidad 55%: vivo, bueno para láser). */
+export function hueToHex(hue: number, sat = 1, light = 0.55): string {
+  const h = ((hue % 360) + 360) % 360;
+  const a = sat * Math.min(light, 1 - light);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(c * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+type XY = [number, number];
+
+/** Puntos densos a lo largo de la misma curva suave que dibuja strokePath (coordenadas 0..1). */
+export function sampleCurve(pts: Point[], step = 0.003): XY[] {
+  if (pts.length === 1) return [[pts[0][0], pts[0][1]]];
+  const out: XY[] = [[pts[0][0], pts[0][1]]];
+  let ax = pts[0][0];
+  let ay = pts[0][1];
+  const quad = (cx: number, cy: number, bx: number, by: number) => {
+    const len = Math.hypot(cx - ax, cy - ay) + Math.hypot(bx - cx, by - cy);
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let j = 1; j <= n; j++) {
+      const t = j / n;
+      const u = 1 - t;
+      out.push([u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by]);
+    }
+    ax = bx;
+    ay = by;
+  };
+  for (let i = 1; i < pts.length - 1; i++) {
+    quad(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+  }
+  const last = pts[pts.length - 1];
+  quad((ax + last[0]) / 2, (ay + last[1]) / 2, last[0], last[1]); // tramo final recto
+  return out;
+}
+
+/** Largo del trazo (en anchos de lienzo), medido igual que el color: para continuar el arcoíris. */
+export function strokeLength(pts: Point[]): number {
+  const smp = sampleCurve(pts);
+  let d = 0;
+  for (let i = 1; i < smp.length; i++) d += Math.hypot(smp[i][0] - smp[i - 1][0], smp[i][1] - smp[i - 1][1]);
+  return d;
+}
+
+type Chunk = { color: string; xy: XY[] };
+
+/** Trozos del trazo con su color; cada trozo cubre como mucho `deg` grados de tono. */
+export function rainbowChunks(s: Stroke, pts: Point[], deg: number): Chunk[] {
+  const { h0, k } = s.rainbow!;
+  const smp = sampleCurve(pts);
+  if (smp.length === 1) return [{ color: hueToHex(h0), xy: smp }];
+  const chunks: Chunk[] = [];
+  let cur: XY[] = [smp[0]];
+  let dist = 0;
+  let startHue = h0;
+  for (let i = 1; i < smp.length; i++) {
+    dist += Math.hypot(smp[i][0] - smp[i - 1][0], smp[i][1] - smp[i - 1][1]);
+    cur.push(smp[i]);
+    const hue = h0 + k * dist;
+    if (hue - startHue >= deg || i === smp.length - 1) {
+      chunks.push({ color: hueToHex((startHue + hue) / 2), xy: cur });
+      cur = [smp[i]];
+      startHue = hue;
+    }
+  }
+  return chunks;
+}
+
+// los trazos terminados no cambian: se calculan una vez por trazo
+const chunkCache = new WeakMap<Point[], Chunk[]>();
+
 export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number, pts = s.points) {
   if (!pts.length) return;
-  ctx.strokeStyle = s.color;
   ctx.lineWidth = Math.max(1, s.size * w);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  if (s.rainbow) {
+    let chunks = pts === s.points ? chunkCache.get(pts) : undefined;
+    if (!chunks) {
+      chunks = rainbowChunks(s, pts, 4);
+      if (pts === s.points) chunkCache.set(pts, chunks);
+    }
+    for (const c of chunks) {
+      ctx.strokeStyle = c.color;
+      ctx.beginPath();
+      ctx.moveTo(c.xy[0][0] * w, c.xy[0][1] * h);
+      if (c.xy.length === 1) ctx.lineTo(c.xy[0][0] * w + 0.01, c.xy[0][1] * h);
+      for (let i = 1; i < c.xy.length; i++) ctx.lineTo(c.xy[i][0] * w, c.xy[i][1] * h);
+      ctx.stroke();
+    }
+    return;
+  }
+  ctx.strokeStyle = s.color;
   strokePath(ctx, pts, w, h);
   ctx.stroke();
 }
@@ -138,11 +235,20 @@ function svgPath(pts: Point[], size: number): string {
 
 export function toSVG(d: Pick<Drawing, "strokes">, opts: { size?: number; background?: string | null } = {}): string {
   const { size = 1000, background = null } = opts;
+  const f = (n: number) => (n * size).toFixed(1);
+  const attrs = (s: { size: number }, color: string) =>
+    `fill="none" stroke="${color}" stroke-width="${(s.size * size).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"`;
   const paths = d.strokes
-    .map(
-      (s) =>
-        `<path d="${svgPath(s.points, size)}" fill="none" stroke="${s.color}" stroke-width="${(s.size * size).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`,
-    )
+    .map((s) => {
+      if (!s.rainbow) return `<path d="${svgPath(s.points, size)}" ${attrs(s, s.color)}/>`;
+      // arcoíris: un tramo por cada ~10° de tono, cada uno con su color
+      return rainbowChunks(s, s.points, 10)
+        .map((c) => {
+          const dd = c.xy.length === 1 ? `M${f(c.xy[0][0])} ${f(c.xy[0][1])}h0.01` : "M" + c.xy.map(([x, y]) => `${f(x)} ${f(y)}`).join("L");
+          return `<path d="${dd}" ${attrs(s, c.color)}/>`;
+        })
+        .join("\n  ");
+    })
     .join("\n  ");
   const bg = background ? `<rect width="${size}" height="${size}" fill="${background}"/>\n  ` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">\n  ${bg}${paths}\n</svg>\n`;

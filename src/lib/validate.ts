@@ -40,8 +40,15 @@ export function cleanStrokes(v: unknown): Stroke[] | null {
   const out: Stroke[] = [];
   for (const s of v) {
     if (!s || typeof s !== "object") return null;
-    const { color, size, points } = s as Record<string, unknown>;
+    const { color, size, points, rainbow } = s as Record<string, unknown>;
     if (typeof color !== "string" || !HEX.test(color)) return null;
+    let rb: Stroke["rainbow"];
+    if (rainbow !== undefined) {
+      if (!rainbow || typeof rainbow !== "object") return null;
+      const { h0, k } = rainbow as Record<string, unknown>;
+      if (typeof h0 !== "number" || !Number.isFinite(h0) || typeof k !== "number" || !Number.isFinite(k)) return null;
+      rb = { h0: Math.round((((h0 % 360) + 360) % 360) * 100) / 100, k: Math.round(Math.min(5000, Math.max(0, k))) };
+    }
     if (typeof size !== "number" || !Number.isFinite(size)) return null;
     if (!Array.isArray(points) || points.length === 0) return null;
     total += points.length;
@@ -53,7 +60,12 @@ export function cleanStrokes(v: unknown): Stroke[] | null {
       if (![x, y, t].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
       pts.push([r4(clamp01(x)), r4(clamp01(y)), Math.max(0, Math.round(t))]);
     }
-    out.push({ color: color.toLowerCase(), size: r4(Math.min(0.2, Math.max(0.001, size))), points: pts });
+    out.push({
+      color: color.toLowerCase(),
+      size: r4(Math.min(0.2, Math.max(0.001, size))),
+      points: pts,
+      ...(rb ? { rainbow: rb } : {}),
+    });
   }
   return out;
 }

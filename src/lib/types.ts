@@ -4,11 +4,16 @@
 export type Point = [number, number, number];
 
 export type Stroke = {
-  /** color hex #rrggbb */
+  /** color hex #rrggbb (en un trazo arcoíris, el color del inicio) */
   color: string;
   /** grosor relativo al ancho del lienzo (0..1) */
   size: number;
   points: Point[];
+  /**
+   * Trazo arcoíris: el tono (grados) en cada punto = h0 + k × distancia recorrida
+   * desde el inicio del trazo (en anchos de lienzo). Solo cambia si el pincel se mueve.
+   */
+  rainbow?: { h0: number; k: number };
 };
 
 export type Status = "visible" | "hidden";

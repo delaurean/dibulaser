@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { drawAll, drawStroke, simplify } from "@/lib/draw";
+import { RAINBOW_K, drawAll, drawStroke, hueToHex, simplify, strokeLength } from "@/lib/draw";
 import { readEvent } from "@/lib/client";
 import type { Point, Stroke } from "@/lib/types";
 import { LIMITS } from "@/lib/validate";
@@ -9,6 +9,8 @@ import s from "./DrawApp.module.css";
 
 const PRESETS = ["#ffffff", "#ff2d2d", "#ff8a00", "#ffe600", "#22ff55", "#00e5ff", "#2f5bff", "#ff2dd8"];
 const SIZE_UNIT = 0.0025; // grosor normalizado por paso del slider
+const RAINBOW = "rainbow"; // "color" especial: pincel arcoíris
+const RAINBOW_CSS = "linear-gradient(90deg, #ff1a1a, #ff9900, #ffff1a, #1aff1a, #1affff, #1a1aff, #ff1aff)";
 
 type Phase = "draw" | "name" | "sending" | "done";
 type Live = { stroke: Stroke; brush: [number, number]; finger: [number, number]; pointerId: number };
@@ -41,6 +43,7 @@ export default function DrawApp() {
   const strokesRef = useRef<Stroke[]>([]);
   const liveStroke = useRef<Live | null>(null);
   const t0 = useRef<number | null>(null);
+  const hueRef = useRef(0); // tono actual del pincel arcoíris (grados)
   const raf = useRef(0);
 
   const [side, setSide] = useState(0);
@@ -110,7 +113,7 @@ export default function DrawApp() {
     ctx.clearRect(0, 0, px, px);
     const l = liveStroke.current;
     if (!l) return;
-    drawStroke(ctx, l.stroke, px, px);
+    drawStroke(ctx, l.stroke, px, px, l.stroke.points.slice()); // copia: el trazo en curso sigue creciendo
     if (opts.current.assisted) {
       // "cuerda" del trazo asistido: del pincel al dedo
       const [bx, by] = l.brush;
@@ -150,11 +153,17 @@ export default function DrawApp() {
     const now = e.timeStamp;
     if (t0.current === null) t0.current = now;
     const { color, size } = opts.current;
+    const first: Point = [p[0], p[1], Math.round(now - t0.current)];
+    // arcoíris: empieza en el tono donde terminó el trazo anterior
+    const h0 = Math.round(hueRef.current * 100) / 100;
     liveStroke.current = {
       pointerId: e.pointerId,
       brush: p,
       finger: p,
-      stroke: { color, size, points: [[p[0], p[1], Math.round(now - t0.current)]] },
+      stroke:
+        color === RAINBOW
+          ? { color: hueToHex(h0), size, points: [first], rainbow: { h0, k: RAINBOW_K } }
+          : { color, size, points: [first] },
     };
     scheduleLive();
   };
@@ -201,6 +210,8 @@ export default function DrawApp() {
       p[2],
     ]);
     strokesRef.current.push({ ...l.stroke, points: pts });
+    const rb = l.stroke.rainbow;
+    if (rb) hueRef.current = (rb.h0 + rb.k * strokeLength(pts)) % 360; // el siguiente sigue desde aquí
     setCount(strokesRef.current.length);
     redrawBase();
     scheduleLive();
@@ -208,7 +219,8 @@ export default function DrawApp() {
 
   // ---------- acciones ----------
   const undo = () => {
-    strokesRef.current.pop();
+    const removed = strokesRef.current.pop();
+    if (removed?.rainbow) hueRef.current = removed.rainbow.h0; // el arcoíris vuelve a donde empezaba ese trazo
     if (!strokesRef.current.length) t0.current = null;
     setCount(strokesRef.current.length);
     redrawBase();
@@ -255,7 +267,8 @@ export default function DrawApp() {
     setPhase("draw");
   };
 
-  const isPreset = PRESETS.includes(color.toLowerCase());
+  const isRainbow = color === RAINBOW;
+  const isCustom = !isRainbow && !PRESETS.includes(color.toLowerCase());
   const dotPx = Math.max(2, sizeStep * SIZE_UNIT * (side || 300));
 
   return (
@@ -293,12 +306,20 @@ export default function DrawApp() {
                 onClick={() => setColor(c)}
               />
             ))}
+            <button
+              aria-label="Pincel arcoíris"
+              title="Arcoíris"
+              className={`${s.swatch} ${isRainbow ? s.active : ""}`}
+              style={{ background: RAINBOW_CSS }}
+              onClick={() => setColor(RAINBOW)}
+            />
             <label
-              className={`${s.swatch} ${s.custom} ${!isPreset ? s.active : ""}`}
-              style={!isPreset ? { background: color } : undefined}
+              className={`${s.swatch} ${s.custom} ${isCustom ? s.active : ""}`}
+              style={isCustom ? { background: color } : undefined}
               aria-label="Elegir otro color"
             >
-              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+              <span className={s.plus}>+</span>
+              <input type="color" value={isRainbow ? "#ffffff" : color} onChange={(e) => setColor(e.target.value)} />
             </label>
           </div>
         </div>
@@ -314,7 +335,7 @@ export default function DrawApp() {
             onChange={(e) => setSizeStep(Number(e.target.value))}
           />
           <span className={s.dotBox}>
-            <span className={s.dot} style={{ width: dotPx, height: dotPx, background: color }} />
+            <span className={s.dot} style={{ width: dotPx, height: dotPx, background: isRainbow ? RAINBOW_CSS : color }} />
           </span>
         </div>
 

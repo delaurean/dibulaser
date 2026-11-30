@@ -103,15 +103,16 @@
 
 .swatches {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: nowrap;
   justify-content: space-between;
   width: 100%;
 }
 .swatch {
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 32px;
+  aspect-ratio: 1;
   border-radius: 50%;
   padding: 0;
   border: 2px solid transparent;
@@ -126,6 +127,18 @@
   background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
   cursor: pointer;
   overflow: hidden;
+}
+.plus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1;
+  text-shadow: 0 0 3px #000, 0 0 6px #000;
+  pointer-events: none;
 }
 .custom input {
   position: absolute;
