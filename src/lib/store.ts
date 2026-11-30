@@ -1,6 +1,7 @@
-// Almacenamiento: Upstash Redis si hay variables de entorno (Vercel),
+// Almacenamiento: Upstash Redis (API REST) o Redis normal si hay variables de entorno (Vercel),
 // si no, archivos JSON en .data/ (desarrollo local u ordenador del show).
 import { Redis } from "@upstash/redis";
+import { createClient } from "redis";
 import { promises as fs } from "fs";
 import path from "path";
 import type { Drawing, DrawingMeta, Status } from "./types";
@@ -121,18 +122,121 @@ function fileStore(): Store {
   };
 }
 
+// Redis "normal" por TCP (p. ej. la integración "Redis" de Vercel, que solo da REDIS_URL).
+// Guarda lo mismo que la versión Upstash (JSON en texto), así que los datos son compatibles.
+const newRedisClient = (url: string) => createClient({ url, socket: { connectTimeout: 5000 } });
+type RedisClient = ReturnType<typeof newRedisClient>;
+
+function tcpRedisStore(url: string): Store {
+  let conn: Promise<RedisClient> | null = null;
+  const r = (): Promise<RedisClient> => {
+    if (!conn) {
+      const client = newRedisClient(url);
+      client.on("error", (e) => console.error("[redis]", e?.message ?? e));
+      conn = client.connect().then(
+        () => client,
+        (e) => {
+          conn = null;
+          throw e;
+        },
+      );
+    }
+    return conn;
+  };
+  return {
+    async add(d, m) {
+      const c = await r();
+      await c.set(dataKey(d.id), JSON.stringify(d));
+      await c.hSet(metaKey(m.event), m.id, JSON.stringify(m));
+    },
+    async list(event) {
+      const all = await (await r()).hGetAll(metaKey(event));
+      return Object.values(all as Record<string, string>)
+        .map((v) => JSON.parse(v) as DrawingMeta)
+        .sort((a, b) => a.createdAt - b.createdAt);
+    },
+    async get(id) {
+      const v = await (await r()).get(dataKey(id));
+      return typeof v === "string" ? (JSON.parse(v) as Drawing) : null;
+    },
+    async setStatus(event, id, status) {
+      const c = await r();
+      const v = await c.hGet(metaKey(event), id);
+      if (typeof v !== "string") return null;
+      const next = { ...(JSON.parse(v) as DrawingMeta), status };
+      await c.hSet(metaKey(event), id, JSON.stringify(next));
+      return next;
+    },
+    async remove(event, id) {
+      const c = await r();
+      await c.hDel(metaKey(event), id);
+      await c.del(dataKey(id));
+    },
+    async rateLimit(key, max, windowSec) {
+      const c = await r();
+      const k = `dl:rl:${key}`;
+      const n = await c.incr(k);
+      if (n === 1) await c.expire(k, windowSec);
+      return n <= max;
+    },
+  };
+}
+
+// ---------- Elegir almacenamiento según las variables de entorno ----------
+
+export type StorageConfig =
+  | { kind: "upstash"; url: string; token: string; vars: string[] }
+  | { kind: "redis"; url: string; vars: string[] }
+  | { kind: "file"; vars: string[] };
+
+/**
+ * Busca las llaves de la base de datos. Acepta cualquier prefijo
+ * (KV_REST_API_URL, STORAGE_KV_REST_API_URL, UPSTASH_REDIS_REST_URL…)
+ * y, si no hay API REST de Upstash, una URL redis:// (REDIS_URL, KV_URL…).
+ */
+export function detectStorage(env: NodeJS.ProcessEnv = process.env): StorageConfig {
+  const keys = Object.keys(env).sort();
+  const pairs: [string, string][] = [
+    ["KV_REST_API_URL", "KV_REST_API_TOKEN"],
+    ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+  ];
+  for (const [urlSuffix, tokenSuffix] of pairs) {
+    for (const k of keys) {
+      if (!k.endsWith(urlSuffix) || !env[k]) continue;
+      const tokenVar = k.slice(0, -urlSuffix.length) + tokenSuffix;
+      if (env[tokenVar]) return { kind: "upstash", url: env[k]!, token: env[tokenVar]!, vars: [k, tokenVar] };
+    }
+  }
+  for (const k of keys) {
+    const v = env[k];
+    if (/(^|_)(REDIS_URL|KV_URL)$/.test(k) && v && /^rediss?:\/\//.test(v)) return { kind: "redis", url: v, vars: [k] };
+  }
+  return { kind: "file", vars: [] };
+}
+
+/** Error con un mensaje pensado para mostrárselo a la persona. */
+export class StorageError extends Error {}
+
 let store: Store | null = null;
 
 export function getStore(): Store {
   if (store) return store;
-  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-  store = url && token ? redisStore(new Redis({ url, token })) : fileStore();
+  const cfg = detectStorage();
+  if (cfg.kind === "upstash") store = redisStore(new Redis({ url: cfg.url, token: cfg.token }));
+  else if (cfg.kind === "redis") store = tcpRedisStore(cfg.url);
+  else if (process.env.VERCEL) {
+    // en Vercel no se puede escribir en disco: sin base de datos no hay dónde guardar
+    throw new StorageError(
+      "La base de datos no está conectada a este deploy. Conecta Upstash Redis al proyecto (entorno Production) y haz Redeploy.",
+    );
+  } else store = fileStore();
   return store;
 }
 
-export const usingRedis = () =>
-  Boolean(
-    (process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL) &&
-      (process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN),
-  );
+/** Respuesta JSON de error con un mensaje legible (y el detalle en los logs de Vercel). */
+export function errorResponse(e: unknown): Response {
+  console.error("[dibu_laser]", e);
+  if (e instanceof StorageError) return Response.json({ error: e.message }, { status: 503 });
+  const msg = e instanceof Error ? e.message : String(e);
+  return Response.json({ error: `Error de la base de datos: ${msg.slice(0, 200)}` }, { status: 500 });
+}

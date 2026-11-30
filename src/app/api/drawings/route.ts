@@ -1,13 +1,17 @@
 import type { NextRequest } from "next/server";
-import { getStore } from "@/lib/store";
+import { errorResponse, getStore } from "@/lib/store";
 import { cleanName, cleanStrokes, parseEvent } from "@/lib/validate";
 import type { Drawing, DrawingMeta } from "@/lib/types";
 
 // Lista de metadatos (ligera). Los trazos se piden por id y se cachean.
 export async function GET(req: NextRequest) {
   const event = parseEvent(req.nextUrl.searchParams.get("event"));
-  const items = await getStore().list(event);
-  return Response.json({ event, items }, { headers: { "Cache-Control": "no-store" } });
+  try {
+    const items = await getStore().list(event);
+    return Response.json({ event, items }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -23,24 +27,28 @@ export async function POST(req: NextRequest) {
   const strokes = cleanStrokes(body.strokes);
   if (!strokes) return Response.json({ error: "Dibujo vacío o demasiado grande" }, { status: 400 });
 
-  const store = getStore();
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!(await store.rateLimit(`post:${ip}`, 6, 60))) {
-    return Response.json({ error: "Demasiados envíos, espera un minuto" }, { status: 429 });
-  }
+  try {
+    const store = getStore();
+    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    if (!(await store.rateLimit(`post:${ip}`, 6, 60))) {
+      return Response.json({ error: "Demasiados envíos, espera un minuto" }, { status: 429 });
+    }
 
-  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const createdAt = Date.now();
-  const drawing: Drawing = { id, event, name, createdAt, strokes };
-  const meta: DrawingMeta = {
-    id,
-    event,
-    name,
-    createdAt,
-    status: "visible", // post-moderación: sale directo, se puede ocultar después
-    strokeCount: strokes.length,
-    pointCount: strokes.reduce((n, s) => n + s.points.length, 0),
-  };
-  await store.add(drawing, meta);
-  return Response.json({ item: meta }, { status: 201 });
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const createdAt = Date.now();
+    const drawing: Drawing = { id, event, name, createdAt, strokes };
+    const meta: DrawingMeta = {
+      id,
+      event,
+      name,
+      createdAt,
+      status: "visible", // post-moderación: sale directo, se puede ocultar después
+      strokeCount: strokes.length,
+      pointCount: strokes.reduce((n, s) => n + s.points.length, 0),
+    };
+    await store.add(drawing, meta);
+    return Response.json({ item: meta }, { status: 201 });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }
