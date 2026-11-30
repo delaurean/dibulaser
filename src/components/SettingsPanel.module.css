@@ -1,0 +1,104 @@
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.state {
+  font-size: 13px;
+  color: var(--muted);
+}
+.err {
+  color: var(--danger);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.label {
+  font-size: 14px;
+  color: var(--muted);
+  min-width: 190px;
+}
+.slider {
+  flex: 1;
+  min-width: 160px;
+  max-width: 420px;
+}
+.value {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  min-width: 100px;
+}
+.presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.presets button {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.presets button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+  font-weight: 700;
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 14px;
+}
+.knob {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: #333;
+  position: relative;
+  transition: background 0.2s;
+}
+.knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #999;
+  transition: transform 0.2s, background 0.2s;
+}
+.toggleOn .knob {
+  background: var(--accent);
+}
+.toggleOn .knob::after {
+  transform: translateX(12px);
+  background: #000;
+}
+.keys {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.keys b {
+  color: var(--text);
+}

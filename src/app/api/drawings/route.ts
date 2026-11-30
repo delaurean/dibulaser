@@ -9,9 +9,10 @@ import type { Drawing, DrawingMeta } from "@/lib/types";
 export async function GET(req: NextRequest) {
   const event = parseEvent(req.nextUrl.searchParams.get("event"));
   try {
-    const all = await getStore().list(event);
+    const store = getStore();
+    const [all, settings] = await Promise.all([store.list(event), store.getSettings(event)]);
     const items = isAdmin(req) ? all : all.filter((i) => i.status === "visible");
-    return Response.json({ event, items }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ event, items, settings }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return errorResponse(e);
   }

@@ -32,3 +32,16 @@ export type Drawing = {
 };
 
 export const DEFAULT_EVENT = "main";
+
+/** Ajustes del player que se cambian desde el admin (uno por evento). */
+export type PlayerSettings = {
+  /** velocidad de la animación: 0 = sale el dibujo terminado, 1 = normal, 0.5 = más lento, 2 = doble */
+  speed: number;
+  /** mostrar el nombre debajo del dibujo */
+  names: boolean;
+  /** cuándo se cambiaron por última vez (ms) */
+  updatedAt: number;
+};
+
+export const DEFAULT_SETTINGS: PlayerSettings = { speed: 1, names: true, updatedAt: 0 };
+export const SPEED_MAX = 4;

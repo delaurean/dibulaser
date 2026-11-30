@@ -1,5 +1,5 @@
 "use client";
-import type { Drawing, DrawingMeta, Status } from "./types";
+import { DEFAULT_SETTINGS, type Drawing, type DrawingMeta, type PlayerSettings, type Status } from "./types";
 
 /** Error de una petición con su código HTTP (401 = falta iniciar sesión en el admin). */
 export class HttpError extends Error {
@@ -13,12 +13,25 @@ export class HttpError extends Error {
 const cache = new Map<string, Drawing>();
 const pending = new Map<string, Promise<Drawing>>();
 
-export async function fetchList(event: string): Promise<DrawingMeta[]> {
+export type ListResult = { items: DrawingMeta[]; settings: PlayerSettings };
+
+export async function fetchList(event: string): Promise<ListResult> {
   const res = await fetch(`/api/drawings?event=${encodeURIComponent(event)}`, { cache: "no-store", signal: AbortSignal.timeout(6000) });
   if (!res.ok) throw new HttpError(res.status);
   // respuesta servida por el Service Worker desde caché = sin conexión
   if (res.headers.get("X-DL-Offline")) throw new Error("offline");
-  return (await res.json()).items;
+  const data = await res.json();
+  return { items: data.items, settings: { ...DEFAULT_SETTINGS, ...data.settings } };
+}
+
+export async function saveSettings(event: string, s: Partial<Pick<PlayerSettings, "speed" | "names">>): Promise<PlayerSettings> {
+  const res = await fetch("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event, ...s }),
+  });
+  if (!res.ok) throw new HttpError(res.status);
+  return (await res.json()).settings;
 }
 
 /** Trazos de un dibujo (inmutables): caché en memoria + HTTP/Service Worker. */

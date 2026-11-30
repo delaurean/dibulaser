@@ -4,9 +4,12 @@ import { Redis } from "@upstash/redis";
 import { createClient } from "redis";
 import { promises as fs } from "fs";
 import path from "path";
-import type { Drawing, DrawingMeta, Status } from "./types";
+import type { Drawing, DrawingMeta, PlayerSettings, Status } from "./types";
+import { cleanSettings } from "./validate";
 
 interface Store {
+  getSettings(event: string): Promise<PlayerSettings>;
+  setSettings(event: string, s: PlayerSettings): Promise<void>;
   add(d: Drawing, m: DrawingMeta): Promise<void>;
   list(event: string): Promise<DrawingMeta[]>;
   get(id: string): Promise<Drawing | null>;
@@ -18,9 +21,16 @@ interface Store {
 
 const metaKey = (event: string) => `dl:${event}:meta`;
 const dataKey = (id: string) => `dl:d:${id}`;
+const settingsKey = (event: string) => `dl:${event}:settings`;
 
 function redisStore(redis: Redis): Store {
   return {
+    async getSettings(event) {
+      return cleanSettings(await redis.get(settingsKey(event)));
+    },
+    async setSettings(event, s) {
+      await redis.set(settingsKey(event), s);
+    },
     async add(d, m) {
       await redis.set(dataKey(d.id), d);
       await redis.hset(metaKey(m.event), { [m.id]: m });
@@ -75,7 +85,20 @@ function fileStore(): Store {
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(metaFile(event), JSON.stringify(m));
   };
+  const settingsFile = (event: string) => path.join(dir, `settings-${event}.json`);
   return {
+    async getSettings(event) {
+      try {
+        return cleanSettings(JSON.parse(await fs.readFile(settingsFile(event), "utf8")));
+      } catch {
+        return cleanSettings(null);
+      }
+    },
+    setSettings: (event, s) =>
+      serial(async () => {
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(settingsFile(event), JSON.stringify(s));
+      }),
     add: (d, m) =>
       serial(async () => {
         await fs.mkdir(path.dirname(dataFile(d.id)), { recursive: true });
@@ -144,6 +167,13 @@ function tcpRedisStore(url: string): Store {
     return conn;
   };
   return {
+    async getSettings(event) {
+      const v = await (await r()).get(settingsKey(event));
+      return cleanSettings(typeof v === "string" ? JSON.parse(v) : null);
+    },
+    async setSettings(event, s) {
+      await (await r()).set(settingsKey(event), JSON.stringify(s));
+    },
     async add(d, m) {
       const c = await r();
       await c.set(dataKey(d.id), JSON.stringify(d));

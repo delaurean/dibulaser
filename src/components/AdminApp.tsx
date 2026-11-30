@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { HttpError, fetchList, getDrawing, readEvent, removeDrawing, setStatus, timeAgo } from "@/lib/client";
 import { toSVG } from "@/lib/draw";
-import type { Drawing, DrawingMeta, Status } from "@/lib/types";
+import type { Drawing, DrawingMeta, PlayerSettings, Status } from "@/lib/types";
+import SettingsPanel from "./SettingsPanel";
 import { Replay, Thumb } from "./Thumb";
 import s from "./AdminApp.module.css";
 
@@ -37,6 +38,7 @@ export default function AdminApp() {
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [qr, setQr] = useState<{ url: string; img: string } | null>(null);
   const [hasPassword, setHasPassword] = useState(false);
+  const [settings, setSettings] = useState<PlayerSettings | null>(null);
 
   useEffect(() => {
     fetch("/api/admin/session", { cache: "no-store" })
@@ -52,7 +54,9 @@ export default function AdminApp() {
 
   const refresh = useCallback(async () => {
     try {
-      setItems(await fetchList(event));
+      const res = await fetchList(event);
+      setItems(res.items);
+      setSettings((cur) => cur ?? res.settings); // el panel se inicia una vez; luego manda lo que toques
       setOnline(true);
     } catch (e) {
       if (isUnauthorized(e)) return goLogin();
@@ -154,6 +158,8 @@ export default function AdminApp() {
           {hasPassword && <button onClick={logout}>Salir</button>}
         </div>
       </header>
+
+      {settings && <SettingsPanel event={event} initial={settings} onUnauthorized={goLogin} />}
 
       <div className={s.bar}>
         <div className={s.tabs}>

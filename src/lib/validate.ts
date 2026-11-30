@@ -1,4 +1,16 @@
-import { DEFAULT_EVENT, type Point, type Stroke } from "./types";
+import { DEFAULT_EVENT, DEFAULT_SETTINGS, SPEED_MAX, type PlayerSettings, type Point, type Stroke } from "./types";
+
+/** Completa y limita unos ajustes (lo que falte o sea inválido queda en su valor por defecto). */
+export function cleanSettings(v: unknown, base: PlayerSettings = DEFAULT_SETTINGS): PlayerSettings {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const speed =
+    typeof o.speed === "number" && Number.isFinite(o.speed)
+      ? Math.round(Math.min(SPEED_MAX, Math.max(0, o.speed)) * 100) / 100
+      : base.speed;
+  const names = typeof o.names === "boolean" ? o.names : base.names;
+  const updatedAt = typeof o.updatedAt === "number" && Number.isFinite(o.updatedAt) ? o.updatedAt : base.updatedAt;
+  return { speed, names, updatedAt };
+}
 
 export const LIMITS = {
   nameMax: 30,

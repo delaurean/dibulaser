@@ -3,16 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { buildTimeline, drawTimelineAt, type Timeline } from "@/lib/draw";
 import { fetchList, getDrawing, peekDrawing } from "@/lib/client";
-import type { DrawingMeta } from "@/lib/types";
+import { DEFAULT_SETTINGS, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import s from "./PlayerApp.module.css";
 
+// Ajustes fijos por URL. La velocidad y los nombres se cambian desde el admin.
 type Cfg = {
   event: string;
   hold: number; // ms con el dibujo completo
-  speed: number; // multiplicador de la animación
-  maxAnim: number; // duración máxima de la animación (ms)
+  maxAnim: number; // duración máxima de la animación a velocidad 1 (ms)
   fade: number; // ms del fundido de salida
-  names: boolean;
   pad: number; // margen 0..0.4
   bg: string;
 };
@@ -28,10 +27,8 @@ function readCfg(): Cfg & { reset: boolean } {
   return {
     event: e && /^[a-z0-9-]{1,32}$/.test(e) ? e : "main",
     hold: num("hold", 4, 0, 120) * 1000,
-    speed: num("speed", 1, 0.1, 20),
     maxAnim: num("max", 15, 1, 300) * 1000,
     fade: num("fade", 0.8, 0, 10) * 1000,
-    names: q.get("names") !== "0",
     pad: num("pad", 0.08, 0, 0.4),
     bg: bg && /^[0-9a-f]{6}$/i.test(bg) ? `#${bg}` : "#000000",
     reset: q.get("reset") === "1",
@@ -41,94 +38,178 @@ function readCfg(): Cfg & { reset: boolean } {
 type Current = { meta: DrawingMeta; tl: Timeline };
 type Phase = "idle" | "loading" | "draw" | "hold" | "fade";
 
-type Hud = { online: boolean; visible: number; pending: number; current: string | null };
+type Hud = {
+  online: boolean;
+  visible: number;
+  pending: number;
+  current: string | null;
+  paused: boolean;
+  random: boolean;
+  names: boolean;
+  speed: number;
+};
+
+const read = <T,>(key: string, fallback: T): T => {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : (JSON.parse(v) as T);
+  } catch {
+    return fallback;
+  }
+};
+const write = (key: string, v: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {}
+};
 
 export default function PlayerApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [hud, setHud] = useState<Hud>({ online: true, visible: 0, pending: 0, current: null });
+  const [hud, setHud] = useState<Hud>({
+    online: true,
+    visible: 0,
+    pending: 0,
+    current: null,
+    paused: false,
+    random: false,
+    names: true,
+    speed: 1,
+  });
   const [showHud, setShowHud] = useState(false);
   const [hint, setHint] = useState(true);
 
   useEffect(() => {
     const cfg = readCfg();
-    const shownKey = `dl_shown_${cfg.event}`;
-    const listKey = `dl_list_${cfg.event}`;
+    const K = {
+      shown: `dl_shown_${cfg.event}`,
+      list: `dl_list_${cfg.event}`,
+      settings: `dl_settings_${cfg.event}`,
+      random: `dl_random_${cfg.event}`,
+    };
+    if (cfg.reset) write(K.shown, []);
 
     // ---------- estado del bucle (fuera de React) ----------
-    let items: DrawingMeta[] = [];
-    let shown = new Set<string>();
+    let items: DrawingMeta[] = read<DrawingMeta[]>(K.list, []);
+    let settings: PlayerSettings = { ...DEFAULT_SETTINGS, ...read<Partial<PlayerSettings>>(K.settings, {}) };
+    let namesOverride: boolean | null = null; // tecla M; se olvida cuando el admin cambia los ajustes
+    let random = read<boolean>(K.random, false);
+    let shown = new Set<string>(read<string[]>(K.shown, []));
     let lastCreated = -1;
+    const sessionStart = Date.now();
+    const back: string[] = []; // dibujos ya vistos, para la tecla B
+    const recent: string[] = []; // para que el modo aleatorio no repita enseguida
+    let forced: DrawingMeta | null = null; // siguiente dibujo pedido con B
+    let pushOnFinish = true;
     let current: Current | null = null;
     let phase: Phase = "idle";
     let phaseStart = 0;
+    let idleSince = 0;
     let frozenT = 0;
     let fadeDur = cfg.fade;
     let online = true;
     let alive = true;
 
-    try {
-      if (cfg.reset) localStorage.removeItem(shownKey);
-      shown = new Set(JSON.parse(localStorage.getItem(shownKey) || "[]"));
-      items = JSON.parse(localStorage.getItem(listKey) || "[]");
-    } catch {}
-
-    const saveShown = () => {
-      try {
-        localStorage.setItem(shownKey, JSON.stringify([...shown]));
-      } catch {}
-    };
+    // reloj que se congela con la pausa
+    let pausedAt: number | null = null;
+    let pausedTotal = 0;
+    const clock = () => (pausedAt ?? performance.now()) - pausedTotal;
 
     const visibles = () => items.filter((i) => i.status === "visible");
+    const showNames = () => namesOverride ?? settings.names;
 
-    const updateHud = () =>
+    const updateHud = () => {
+      const vis = visibles();
       setHud({
         online,
-        visible: visibles().length,
-        pending: visibles().filter((i) => !shown.has(i.id)).length,
+        visible: vis.length,
+        pending: vis.filter((i) => !shown.has(i.id)).length,
         current: current?.meta.name ?? null,
+        paused: pausedAt !== null,
+        random,
+        names: showNames(),
+        speed: settings.speed,
       });
+    };
 
-    // cola por orden de llegada: primero lo no mostrado, luego bucle
+    // Cola: sin aleatorio, por orden de llegada (primero lo no visto, luego en bucle).
+    // Con aleatorio: lo que llega durante la sesión sale primero; si no, uno al azar sin repetir los últimos.
     const pickNext = (): DrawingMeta | null => {
       const vis = visibles();
       if (!vis.length) return null;
-      return vis.find((i) => !shown.has(i.id)) ?? vis.find((i) => i.createdAt > lastCreated) ?? vis[0];
+      if (!random) {
+        return vis.find((i) => !shown.has(i.id)) ?? vis.find((i) => i.createdAt > lastCreated) ?? vis[0];
+      }
+      const arrived = vis.find((i) => !shown.has(i.id) && i.createdAt >= sessionStart);
+      if (arrived) return arrived;
+      const avoid = new Set(recent.slice(-Math.min(5, Math.floor(vis.length / 2))));
+      if (current) avoid.add(current.meta.id);
+      const pool = vis.filter((i) => !avoid.has(i.id));
+      const from = pool.length ? pool : vis;
+      return from[Math.floor(Math.random() * from.length)];
     };
 
-    const startFade = (now: number, dur: number) => {
+    const visibleT = () => {
+      if (!current) return 0;
+      if (phase === "draw") return Math.min(current.tl.total, clock() - phaseStart);
+      if (phase === "fade") return frozenT;
+      return current.tl.total;
+    };
+
+    const startFade = (dur: number) => {
+      frozenT = visibleT();
       phase = "fade";
-      phaseStart = now;
+      phaseStart = clock();
       fadeDur = dur;
     };
 
-    const loadNext = async (now: number) => {
-      const next = pickNext();
+    const finishCurrent = () => {
+      if (current) {
+        const id = current.meta.id;
+        shown.add(id);
+        lastCreated = current.meta.createdAt;
+        if (pushOnFinish) back.push(id);
+        recent.push(id);
+        if (recent.length > 20) recent.shift();
+        if (back.length > 200) back.shift();
+        write(K.shown, [...shown]);
+      }
+      pushOnFinish = true;
+      current = null;
+      phase = "idle";
+      idleSince = performance.now();
+      updateHud();
+    };
+
+    /** Deja el dibujo actual (fundido corto; en pausa, al instante) para pasar al siguiente. */
+    const leave = () => {
+      if (!current || phase === "loading") return;
+      if (pausedAt !== null) finishCurrent();
+      else if (phase !== "fade") startFade(250);
+    };
+
+    const loadNext = async () => {
+      const next = forced ?? pickNext();
+      forced = null;
       if (!next) return;
       phase = "loading";
       try {
         const d = await getDrawing(next.id);
         if (!alive) return;
-        current = { meta: next, tl: buildTimeline(d, { speed: cfg.speed, maxTotal: cfg.maxAnim }) };
-        phase = "draw";
-        phaseStart = performance.now();
+        const speed = settings.speed;
+        current = {
+          meta: next,
+          tl: buildTimeline(d, { speed: speed > 0 ? speed : 1, maxTotal: cfg.maxAnim / (speed > 0 ? speed : 1) }),
+        };
+        // velocidad 0 (o en pausa): sale ya el dibujo terminado
+        phase = speed === 0 || pausedAt !== null ? "hold" : "draw";
+        phaseStart = clock();
       } catch {
         // sin datos (offline y sin caché): saltar
         shown.add(next.id);
         lastCreated = next.createdAt;
         phase = "idle";
-        phaseStart = now;
+        idleSince = performance.now();
       }
-      updateHud();
-    };
-
-    const finishCurrent = () => {
-      if (current) {
-        shown.add(current.meta.id);
-        lastCreated = current.meta.createdAt;
-        saveShown();
-      }
-      current = null;
-      phase = "idle";
       updateHud();
     };
 
@@ -164,25 +245,27 @@ export default function PlayerApp() {
 
     const sync = async () => {
       try {
-        items = await fetchList(cfg.event);
+        const res = await fetchList(cfg.event);
+        items = res.items;
+        if (res.settings.updatedAt !== settings.updatedAt) namesOverride = null; // manda el admin
+        settings = res.settings;
         online = true;
         warmCache();
-        try {
-          localStorage.setItem(listKey, JSON.stringify(items));
-        } catch {}
+        write(K.list, items);
+        write(K.settings, settings);
         // limpiar ids que ya no existen
         const ids = new Set(items.map((i) => i.id));
         const before = shown.size;
         shown = new Set([...shown].filter((id) => ids.has(id)));
-        if (shown.size !== before) saveShown();
+        if (shown.size !== before) write(K.shown, [...shown]);
         prefetch();
       } catch {
         online = false;
       }
       // moderación: si el dibujo en pantalla se oculta o borra, cortarlo ya
-      if (current && phase !== "fade" && !visibles().some((i) => i.id === current!.meta.id)) {
-        frozenT = phase === "draw" ? performance.now() - phaseStart : current.tl.total;
-        startFade(performance.now(), 300);
+      if (current && phase !== "fade" && phase !== "loading" && !visibles().some((i) => i.id === current!.meta.id)) {
+        if (pausedAt !== null) finishCurrent();
+        else startFade(300);
       }
       updateHud();
     };
@@ -196,7 +279,7 @@ export default function PlayerApp() {
     let H = 0;
     let raf = 0;
 
-    const frame = (now: number) => {
+    const frame = () => {
       raf = requestAnimationFrame(frame);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = window.innerWidth;
@@ -213,14 +296,16 @@ export default function PlayerApp() {
       ctx.fillRect(0, 0, W, H);
 
       if (phase === "idle") {
-        if (now - phaseStart > 300) {
-          phaseStart = now;
-          loadNext(now);
+        // aunque esté en pausa se carga el siguiente (se muestra terminado y quieto)
+        if (performance.now() - idleSince > 300) {
+          idleSince = performance.now();
+          loadNext();
         }
         return;
       }
       if (!current || phase === "loading") return;
 
+      const now = clock();
       const tl = current.tl;
       let t = tl.total;
       let alpha = 1;
@@ -232,10 +317,7 @@ export default function PlayerApp() {
           phaseStart = now;
         }
       } else if (phase === "hold") {
-        if (now - phaseStart >= cfg.hold) {
-          frozenT = tl.total;
-          startFade(now, cfg.fade);
-        }
+        if (now - phaseStart >= cfg.hold) startFade(cfg.fade);
       }
       if (phase === "fade") {
         t = frozenT;
@@ -246,7 +328,8 @@ export default function PlayerApp() {
         }
       }
 
-      const nameBand = cfg.names ? Math.min(W, H) * 0.1 : 0;
+      const names = showNames();
+      const nameBand = names ? Math.min(W, H) * 0.1 : 0;
       const side = Math.min(W, H - nameBand) * (1 - 2 * cfg.pad);
       const ox = (W - side) / 2;
       const oy = (H - nameBand - side) / 2;
@@ -256,7 +339,7 @@ export default function PlayerApp() {
       drawTimelineAt(ctx, tl, t, side, side);
       ctx.restore();
 
-      if (cfg.names) {
+      if (names) {
         const fs = Math.max(14, Math.min(W, H) * 0.04);
         ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
         ctx.textAlign = "center";
@@ -268,23 +351,46 @@ export default function PlayerApp() {
     raf = requestAnimationFrame(frame);
 
     // ---------- teclado ----------
+    const togglePause = () => {
+      if (pausedAt === null) pausedAt = performance.now();
+      else {
+        pausedTotal += performance.now() - pausedAt;
+        pausedAt = null;
+      }
+    };
+    const goBack = () => {
+      // el último visto que siga visible
+      let prev: DrawingMeta | undefined;
+      while (back.length && !prev) {
+        const id = back.pop()!;
+        prev = visibles().find((i) => i.id === id && i.id !== current?.meta.id);
+      }
+      if (!prev) return;
+      forced = prev;
+      if (current && phase !== "loading") {
+        pushOnFinish = false; // el que dejamos no entra en el historial de "atrás"
+        leave();
+      }
+    };
+
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "h") setShowHud((v) => !v);
-      if (k === "f") {
+      if (k === " " || e.code === "Space") {
+        e.preventDefault();
+        if (!e.repeat) togglePause();
+      } else if (k === "n") leave();
+      else if (k === "b") goBack();
+      else if (k === "m" && !e.repeat) namesOverride = !showNames();
+      else if (k === "r" && !e.repeat) {
+        random = !random;
+        write(K.random, random);
+      } else if (k === "h") setShowHud((v) => !v);
+      else if (k === "f") {
         if (document.fullscreenElement) document.exitFullscreen();
         else document.documentElement.requestFullscreen().catch(() => {});
-      }
-      if (k === "n" && current && phase !== "fade") {
-        frozenT = phase === "draw" ? performance.now() - phaseStart : current.tl.total;
-        startFade(performance.now(), 250);
-      }
-      if (k === "r") {
-        shown.clear();
-        lastCreated = -1;
-        saveShown();
-        updateHud();
-      }
+      } else return;
+      updateHud();
     };
     window.addEventListener("keydown", onKey);
     const hintTimer = setTimeout(() => setHint(false), 4000);
@@ -303,22 +409,28 @@ export default function PlayerApp() {
     };
   }, []);
 
+  const on = (v: boolean) => (v ? "ON" : "OFF");
+
   return (
     <main className={`${s.app} ${showHud ? s.withHud : ""}`} onDoubleClick={() => setShowHud((v) => !v)}>
       <canvas ref={canvasRef} className={s.canvas} />
-      {hint && !showHud && <div className={s.hint}>H: panel · F: pantalla completa</div>}
+      {hint && !showHud && <div className={s.hint}>H: panel · Espacio: pausa · F: pantalla completa</div>}
       {showHud && (
         <aside className={s.hud}>
           <strong>dibu_laser · player</strong>
           <span className={hud.online ? s.ok : s.off}>{hud.online ? "● en línea" : "● sin conexión (usando caché)"}</span>
           <span>
-            {hud.visible} visibles · {hud.pending} en cola
+            {hud.visible} visibles · {hud.pending} sin ver
           </span>
           <span>Ahora: {hud.current ?? "—"}</span>
+          <span>
+            {hud.paused ? "⏸ En pausa" : "▶ Reproduciendo"} · Aleatorio {on(hud.random)} · Nombre {on(hud.names)} · Velocidad{" "}
+            {hud.speed === 0 ? "0 (sin animación)" : `${hud.speed}×`}
+          </span>
           <hr />
-          <span>H panel · F pantalla completa · N siguiente · R reiniciar cola</span>
+          <span>Espacio pausa · B anterior · N siguiente · M nombre · R aleatorio · H panel · F pantalla completa</span>
           <span className={s.small}>
-            URL: ?hold=4&amp;speed=1&amp;max=15&amp;fade=0.8&amp;names=1&amp;pad=0.08&amp;bg=000000&amp;e=main&amp;reset=1
+            Velocidad y nombre por defecto: desde el admin. URL: ?hold=4&amp;max=15&amp;fade=0.8&amp;pad=0.08&amp;bg=000000&amp;e=main&amp;reset=1
           </span>
         </aside>
       )}

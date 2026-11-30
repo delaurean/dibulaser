@@ -18,22 +18,33 @@ Post-moderation: every drawing comes out right away. Hiding or deleting one in `
 
 ## Player
 
-Keys: `H` panel · `F` full screen · `N` next · `R` restart queue. Double click = panel.
+**From the admin** (Player panel, saved in the database, the player applies it within ~3 s):
+- **Drawing speed:** 0 = the drawing appears finished, 0.5 = slower, 1 = normal, 2 = double (up to 4).
+- **Name below the drawing:** shown / hidden.
+
+**Keys on the player:**
+
+| Key | What it does |
+|---|---|
+| `Space` | pause / resume (paused, N and B still work and show the drawing finished) |
+| `B` | back to the previous drawing |
+| `N` | next drawing |
+| `M` | show / hide the name (until the admin changes the settings again) |
+| `R` | random mode on / off |
+| `H` | status panel · `F` full screen · double click = panel |
 
 URL parameters (all optional):
 
 | Param | Default | Meaning |
 |---|---|---|
 | `hold` | 4 | seconds with the finished drawing |
-| `speed` | 1 | animation speed multiplier |
-| `max` | 15 | maximum animation duration (s) |
+| `max` | 15 | maximum animation duration at speed 1 (s) |
 | `fade` | 0.8 | fade-out (s) |
-| `names` | 1 | `0` hides the author's name |
 | `pad` | 0.08 | margin (0–0.4) |
 | `bg` | 000000 | background color (hex without #) |
 | `reset` | – | `1` restarts the queue from the beginning |
 
-Queue: first the drawings not yet shown, in order of arrival. When it runs out, it loops. A new drawing goes in right after the current one.
+Queue: first the drawings not yet shown, in order of arrival. When it runs out, it loops. A new drawing goes in right after the current one. In **random mode**, drawings that arrive while the player is open still go out first; after that, one at random without repeating the last few.
 
 **No wifi:** in production a Service Worker saves the page and all the drawings. If the connection drops (or you reload the page offline), the player keeps looping what it already had, and the panel shows "sin conexión".
 
