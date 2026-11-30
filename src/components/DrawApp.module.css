@@ -41,7 +41,7 @@
   background: #000;
   border: 1px solid var(--line);
   border-radius: 6px;
-  box-shadow: 0 0 0 1px #000, 0 0 40px rgba(61, 255, 176, 0.06);
+  box-shadow: 0 0 0 1px #000, 0 0 40px rgba(250, 255, 0, 0.06);
 }
 .canvas {
   position: absolute;
