@@ -94,6 +94,39 @@ export function rotationAngle(from: number, to: number, seconds: number, elapsed
   return from + (span * (1 - Math.cos(Math.PI * f))) / 2;
 }
 
+/**
+ * Cómo colocar cada trazo en un fotograma: plano o girando (eje Y, perspectiva, capas)
+ * y, encima, la onda tipo bandera. Lo usan el player y el Preview del admin.
+ */
+export function frameXf(o: {
+  ox: number;
+  oy: number;
+  side: number;
+  /** ángulo del giro, o null si va plano */
+  deg: number | null;
+  depth: number;
+  count: number;
+  wave: boolean;
+  waveW: number;
+  waveH: number;
+  /** segundos (reloj del player) para animar la onda */
+  secs: number;
+}): { xfFor: (i: number) => Xf; backToFront: boolean } {
+  const flatXf: Xf = { map: (x, y) => [o.ox + x * o.side, o.oy + y * o.side], width: 1 };
+  const base: (i: number) => Xf =
+    o.deg !== null
+      ? rotateY({ cx: o.ox + o.side / 2, cy: o.oy + o.side / 2, side: o.side, deg: o.deg, depth: o.depth, count: o.count })
+      : () => flatXf;
+  const xfFor: (i: number) => Xf =
+    o.wave && o.waveH > 0
+      ? (i) => {
+          const b = base(i);
+          return { map: (x, y) => b.map(x, y + waveOffset(x, o.secs, o.waveW, o.waveH)), width: b.width, dense: true };
+        }
+      : base;
+  return { xfFor, backToFront: o.deg !== null && Math.cos((o.deg * Math.PI) / 180) < 0 };
+}
+
 /** Cada cuántos segundos el giro vuelve al ángulo de inicio (0 = nunca se mueve). */
 export function rotationCycle(from: number, to: number, seconds: number): number {
   const span = to - from;

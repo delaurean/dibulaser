@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HttpError, saveSettings } from "@/lib/client";
-import { ROT_LIMIT, ROT_SECONDS, SPEED_MAX, type PlayerSettings } from "@/lib/types";
+import { ROT_LIMIT, ROT_SECONDS, SPEED_MAX, type DrawingMeta, type PlayerSettings } from "@/lib/types";
+import Preview from "./Preview";
 import s from "./SettingsPanel.module.css";
 
 const SPEEDS = [0, 0.5, 1, 2, 4];
@@ -99,10 +100,13 @@ function Slider({
 export default function SettingsPanel({
   event,
   initial,
+  items,
   onUnauthorized,
 }: {
   event: string;
   initial: PlayerSettings;
+  /** dibujos visibles, los más nuevos primero (para el Preview) */
+  items: DrawingMeta[];
   onUnauthorized: () => void;
 }) {
   const [cfg, setCfg] = useState<Editable>(() => {
@@ -111,6 +115,13 @@ export default function SettingsPanel({
     return rest;
   });
   const [state, setState] = useState<SaveState>("idle");
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem("dl_player_panel") === "1";
+    } catch {
+      return false;
+    }
+  });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -119,6 +130,14 @@ export default function SettingsPanel({
     },
     [],
   );
+
+  const toggleOpen = () => {
+    const v = !open;
+    setOpen(v);
+    try {
+      localStorage.setItem("dl_player_panel", v ? "1" : "0");
+    } catch {}
+  };
 
   // cambia y guarda un momento después del último cambio (los deslizadores mandan muchos)
   const update = (patch: Partial<Editable>, delay = 350) => {
@@ -137,120 +156,143 @@ export default function SettingsPanel({
     }, delay);
   };
 
+  const onOff = (v: boolean) => (v ? <b>on</b> : <span className={s.off}>off</span>);
+
   return (
     <section className={s.panel}>
-      <div className={s.head}>
-        <h2>Player</h2>
+      <button className={s.summary} onClick={toggleOpen} aria-expanded={open}>
+        <span className={s.title}>Player</span>
+        <span className={s.caret}>{open ? "▴" : "▾"}</span>
+        <span className={s.sum}>
+          Velocidad <b>{cfg.speed === 0 ? "0" : `${cfg.speed}×`}</b> · Nombre {onOff(cfg.names)} · Rotación {onOff(cfg.rotate)} · Onda{" "}
+          {onOff(cfg.wave)}
+        </span>
         <span className={`${s.state} ${state === "error" ? s.err : ""}`}>
           {state === "saving" ? "Guardando…" : state === "saved" ? "Guardado ✓" : state === "error" ? "No se pudo guardar" : ""}
         </span>
-      </div>
+      </button>
 
-      <div className={`${s.group} ${s.row}`}>
-        <span className={s.label}>Nombre</span>
-        <span className={s.spacer} />
-        <Switch on={cfg.names} label="Nombre" onChange={() => update({ names: !cfg.names }, 0)} />
-      </div>
+      {open && (
+        <div className={s.body}>
+          <div className={s.previewCol}>
+            <span className={s.previewLabel}>Preview</span>
+            <Preview items={items} look={cfg} />
+          </div>
 
-      <div className={s.group}>
-        <Slider
-          label="Velocidad"
-          value={cfg.speed}
-          min={0}
-          max={SPEED_MAX}
-          step={0.1}
-          shown={cfg.speed === 0 ? "0" : `${cfg.speed}×`}
-          onChange={(v) => update({ speed: v })}
-        />
-        <div className={s.presets}>
-          {SPEEDS.map((v) => (
-            <button key={v} className={cfg.speed === v ? s.on : ""} onClick={() => update({ speed: v }, 0)}>
-              {speedLabel(v)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className={s.group}>
-        <div className={s.row}>
-          <span className={s.label}>Rotación</span>
-          <span className={s.spacer} />
-          <Switch on={cfg.rotate} label="Rotación" onChange={() => update({ rotate: !cfg.rotate }, 0)} />
-        </div>
-        {cfg.rotate && (
-          <div className={s.sub}>
-            <div className={s.row}>
-              <span className={s.label}>inicio → final</span>
-              <NumberField
-                label="Ángulo de inicio"
-                value={cfg.rotFrom}
-                min={-ROT_LIMIT}
-                max={ROT_LIMIT}
-                onCommit={(v) => update({ rotFrom: v }, 0)}
-              />
-              <span className={s.unit}>° →</span>
-              <NumberField
-                label="Ángulo final"
-                value={cfg.rotTo}
-                min={-ROT_LIMIT}
-                max={ROT_LIMIT}
-                onCommit={(v) => update({ rotTo: v }, 0)}
-              />
-              <span className={s.unit}>°</span>
+          <div className={s.cols}>
+            <div className={s.col}>
+              <div className={`${s.group} ${s.row}`}>
+                <span className={s.label}>Nombre</span>
+                <span className={s.spacer} />
+                <Switch on={cfg.names} label="Nombre" onChange={() => update({ names: !cfg.names }, 0)} />
+              </div>
+              <div className={s.group}>
+                <Slider
+                  label="Velocidad"
+                  value={cfg.speed}
+                  min={0}
+                  max={SPEED_MAX}
+                  step={0.1}
+                  shown={cfg.speed === 0 ? "0" : `${cfg.speed}×`}
+                  onChange={(v) => update({ speed: v })}
+                />
+                <div className={s.presets}>
+                  {SPEEDS.map((v) => (
+                    <button key={v} className={cfg.speed === v ? s.on : ""} onClick={() => update({ speed: v }, 0)}>
+                      {speedLabel(v)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <Slider
-              label="Tiempo"
-              value={Math.min(60, cfg.rotSeconds)}
-              min={ROT_SECONDS.min}
-              max={60}
-              step={1}
-              shown={`${cfg.rotSeconds} s`}
-              onChange={(v) => update({ rotSeconds: v })}
-            />
-            <Slider
-              label="Profundidad"
-              value={cfg.depth}
-              min={0}
-              max={1}
-              step={0.05}
-              shown={`${Math.round(cfg.depth * 100)}%`}
-              onChange={(v) => update({ depth: v })}
-            />
-          </div>
-        )}
-      </div>
 
-      <div className={s.group}>
-        <div className={s.row}>
-          <span className={s.label}>Onda</span>
-          <span className={s.spacer} />
-          <Switch on={cfg.wave} label="Onda" onChange={() => update({ wave: !cfg.wave }, 0)} />
+            <div className={s.col}>
+              <div className={s.group}>
+                <div className={s.row}>
+                  <span className={s.label}>Rotación</span>
+                  <span className={s.spacer} />
+                  <Switch on={cfg.rotate} label="Rotación" onChange={() => update({ rotate: !cfg.rotate }, 0)} />
+                </div>
+                {cfg.rotate && (
+                  <div className={s.sub}>
+                    <div className={s.row}>
+                      <span className={`${s.label} ${s.labelAuto}`}>inicio → final</span>
+                      <NumberField
+                        label="Ángulo de inicio"
+                        value={cfg.rotFrom}
+                        min={-ROT_LIMIT}
+                        max={ROT_LIMIT}
+                        onCommit={(v) => update({ rotFrom: v }, 0)}
+                      />
+                      <span className={s.unit}>° →</span>
+                      <NumberField
+                        label="Ángulo final"
+                        value={cfg.rotTo}
+                        min={-ROT_LIMIT}
+                        max={ROT_LIMIT}
+                        onCommit={(v) => update({ rotTo: v }, 0)}
+                      />
+                      <span className={s.unit}>°</span>
+                    </div>
+                    <Slider
+                      label="Tiempo"
+                      value={Math.min(60, cfg.rotSeconds)}
+                      min={ROT_SECONDS.min}
+                      max={60}
+                      step={1}
+                      shown={`${cfg.rotSeconds} s`}
+                      onChange={(v) => update({ rotSeconds: v })}
+                    />
+                    <Slider
+                      label="Profundidad"
+                      value={cfg.depth}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      shown={`${Math.round(cfg.depth * 100)}%`}
+                      onChange={(v) => update({ depth: v })}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className={s.col}>
+              <div className={s.group}>
+                <div className={s.row}>
+                  <span className={s.label}>Onda</span>
+                  <span className={s.spacer} />
+                  <Switch on={cfg.wave} label="Onda" onChange={() => update({ wave: !cfg.wave }, 0)} />
+                </div>
+                {cfg.wave && (
+                  <div className={s.sub}>
+                    <Slider
+                      label="Ancho"
+                      value={cfg.waveW}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      shown={`${Math.round(cfg.waveW * 100)}%`}
+                      onChange={(v) => update({ waveW: v })}
+                    />
+                    <Slider
+                      label="Alto"
+                      value={cfg.waveH}
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      shown={`${Math.round(cfg.waveH * 100)}%`}
+                      onChange={(v) => update({ waveH: v })}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <p className={s.keys}>␣ pausa · B ‹ · N › · M nombre · R azar · G giro · H · F</p>
+          </div>
         </div>
-        {cfg.wave && (
-          <div className={s.sub}>
-            <Slider
-              label="Ancho"
-              value={cfg.waveW}
-              min={0}
-              max={1}
-              step={0.05}
-              shown={`${Math.round(cfg.waveW * 100)}%`}
-              onChange={(v) => update({ waveW: v })}
-            />
-            <Slider
-              label="Alto"
-              value={cfg.waveH}
-              min={0}
-              max={1}
-              step={0.05}
-              shown={`${Math.round(cfg.waveH * 100)}%`}
-              onChange={(v) => update({ waveH: v })}
-            />
-          </div>
-        )}
-      </div>
-
-      <p className={s.keys}>␣ pausa · B ‹ · N › · M nombre · R azar · G giro · H · F</p>
+      )}
     </section>
   );
 }

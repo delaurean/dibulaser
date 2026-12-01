@@ -82,6 +82,12 @@ export default function AdminApp() {
     [items],
   );
 
+  // para el Preview: los visibles, los más nuevos primero
+  const previewItems = useMemo(
+    () => items.filter((i) => i.status === "visible").sort((a, b) => b.createdAt - a.createdAt),
+    [items],
+  );
+
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return items
@@ -159,7 +165,7 @@ export default function AdminApp() {
         </div>
       </header>
 
-      {settings && <SettingsPanel event={event} initial={settings} onUnauthorized={goLogin} />}
+      {settings && <SettingsPanel event={event} initial={settings} items={previewItems} onUnauthorized={goLogin} />}
 
       <div className={s.bar}>
         <div className={s.tabs}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buildTimeline, drawTimelineAt, rotateY, rotationAngle, rotationCycle, waveOffset, type Timeline, type Xf } from "@/lib/draw";
+import { buildTimeline, drawTimelineAt, frameXf, rotationAngle, rotationCycle, type Timeline } from "@/lib/draw";
 import { fetchList, getDrawing, peekDrawing } from "@/lib/client";
 import { DEFAULT_SETTINGS, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import s from "./PlayerApp.module.css";
@@ -390,24 +390,20 @@ export default function PlayerApp() {
       const ox = (W - side) / 2;
       const oy = (H - nameBand - side) / 2;
       ctx.globalAlpha = alpha;
-      // dónde cae cada punto: plano, o girando en 3D sobre el eje Y (perspectiva + capas)
-      const deg = currentAngle(now);
-      const flatXf: Xf = { map: (x, y) => [ox + x * side, oy + y * side], width: 1 };
-      const base: (i: number) => Xf =
-        deg !== null
-          ? rotateY({ cx: ox + side / 2, cy: oy + side / 2, side, deg, depth: settings.depth, count: tl.strokes.length })
-          : () => flatXf;
-      // efecto onda (bandera): desplaza cada punto en vertical antes de colocarlo
-      const { wave, waveW, waveH } = settings;
-      const secs = now / 1000;
-      const xfFor: (i: number) => Xf =
-        wave && waveH > 0
-          ? (i) => {
-              const b = base(i);
-              return { map: (x, y) => b.map(x, y + waveOffset(x, secs, waveW, waveH)), width: b.width, dense: true };
-            }
-          : base;
-      drawTimelineAt(ctx, tl, t, side, side, xfFor, deg !== null && Math.cos((deg * Math.PI) / 180) < 0);
+      // plano o girando en 3D (eje Y), y encima la onda tipo bandera
+      const { xfFor, backToFront } = frameXf({
+        ox,
+        oy,
+        side,
+        deg: currentAngle(now),
+        depth: settings.depth,
+        count: tl.strokes.length,
+        wave: settings.wave,
+        waveW: settings.waveW,
+        waveH: settings.waveH,
+        secs: now / 1000,
+      });
+      drawTimelineAt(ctx, tl, t, side, side, xfFor, backToFront);
 
       if (names) {
         const fs = Math.max(14, Math.min(W, H) * 0.04);

@@ -1,25 +1,85 @@
-/* Propuesta A: lista limpia, sin cajas; líneas finas entre filas */
+/* Panel plegado arriba (una línea de resumen) + al abrir: Preview y ajustes en columnas.
+   Estilo de lista limpia: sin cajas, líneas finas. */
 .panel {
-  margin-bottom: 20px;
-  max-width: 560px;
+  margin-bottom: 16px;
   font-size: 14px;
+  border-bottom: 1px solid #1e1e1e;
 }
-.head {
+.summary {
+  width: 100%;
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin-bottom: 4px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 0 12px;
+  text-align: left;
+  cursor: pointer;
 }
-.head h2 {
-  margin: 0;
+.title {
+  font-weight: 700;
   font-size: 17px;
+}
+.caret {
+  color: var(--muted);
+}
+.sum {
+  color: var(--muted);
+}
+.sum b {
+  color: var(--accent);
+  font-weight: 600;
+}
+.off {
+  color: var(--muted);
 }
 .state {
   font-size: 12px;
   color: var(--muted);
+  margin-left: auto;
 }
 .err {
   color: var(--danger);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 28px;
+  padding-bottom: 16px;
+  align-items: start;
+}
+.previewCol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.previewLabel {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0 28px;
+  align-items: start;
+}
+.col > .group:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 700px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .previewCol {
+    max-width: 280px;
+  }
+  .col > .group:last-child {
+    border-bottom: 1px solid #1e1e1e;
+  }
 }
 
 .group {
@@ -34,8 +94,15 @@
 }
 .label {
   color: var(--muted);
-  width: 96px;
+  width: 84px;
   flex: none;
+}
+.sub .row {
+  gap: 8px;
+}
+.sub .labelAuto {
+  width: auto;
+  white-space: nowrap;
 }
 .spacer {
   flex: 1;
@@ -54,7 +121,7 @@
 .presets {
   display: flex;
   gap: 18px;
-  padding: 2px 0 0 108px;
+  padding: 2px 0 0 96px;
 }
 .presets button {
   background: none;
@@ -109,10 +176,10 @@
   padding: 8px 0 2px 12px;
 }
 .sub .label {
-  width: 84px; /* 96 − la sangría de 12: así los deslizadores quedan alineados */
+  width: 72px; /* 84 − la sangría de 12: así los deslizadores quedan alineados */
 }
 .row input.number {
-  width: 52px;
+  width: 44px;
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -132,6 +199,7 @@
 }
 
 .keys {
+  grid-column: 1 / -1;
   margin: 10px 0 0;
   font-size: 11px;
   color: var(--muted);
