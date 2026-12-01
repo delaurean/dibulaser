@@ -146,6 +146,12 @@ export default function SettingsPanel({
         </span>
       </div>
 
+      <div className={`${s.group} ${s.row}`}>
+        <span className={s.label}>Nombre</span>
+        <span className={s.spacer} />
+        <Switch on={cfg.names} label="Nombre" onChange={() => update({ names: !cfg.names }, 0)} />
+      </div>
+
       <div className={s.group}>
         <Slider
           label="Velocidad"
@@ -163,12 +169,6 @@ export default function SettingsPanel({
             </button>
           ))}
         </div>
-      </div>
-
-      <div className={`${s.group} ${s.row}`}>
-        <span className={s.label}>Nombre</span>
-        <span className={s.spacer} />
-        <Switch on={cfg.names} label="Nombre" onChange={() => update({ names: !cfg.names }, 0)} />
       </div>
 
       <div className={s.group}>

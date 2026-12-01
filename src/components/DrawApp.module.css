@@ -115,7 +115,7 @@
   aspect-ratio: 1;
   border-radius: 50%;
   padding: 0;
-  border: 2px solid transparent;
+  border: 0; /* sin borde: el degradado llena todo el círculo */
   outline: 2px solid transparent;
   position: relative;
 }

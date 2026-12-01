@@ -297,6 +297,14 @@ export default function DrawApp() {
       <section className={s.tools}>
         <div className={s.row}>
           <div className={s.swatches}>
+            <label
+              className={`${s.swatch} ${s.custom} ${isCustom ? s.active : ""}`}
+              style={isCustom ? { background: color } : undefined}
+              aria-label="Elegir otro color"
+            >
+              <span className={s.plus}>+</span>
+              <input type="color" value={isRainbow ? "#ffffff" : color} onChange={(e) => setColor(e.target.value)} />
+            </label>
             {PRESETS.map((c) => (
               <button
                 key={c}
@@ -313,14 +321,6 @@ export default function DrawApp() {
               style={{ background: RAINBOW_CSS }}
               onClick={() => setColor(RAINBOW)}
             />
-            <label
-              className={`${s.swatch} ${s.custom} ${isCustom ? s.active : ""}`}
-              style={isCustom ? { background: color } : undefined}
-              aria-label="Elegir otro color"
-            >
-              <span className={s.plus}>+</span>
-              <input type="color" value={isRainbow ? "#ffffff" : color} onChange={(e) => setColor(e.target.value)} />
-            </label>
           </div>
         </div>
 
