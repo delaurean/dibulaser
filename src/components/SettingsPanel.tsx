@@ -12,12 +12,6 @@ const SPEED_PRESETS = [
   { v: 2, label: "2 · rápido" },
 ];
 
-const ROT_PRESETS = [
-  { from: 0, to: 360, label: "0° → 360° · vuelta" },
-  { from: -360, to: 360, label: "−360° → 360° · dos vueltas" },
-  { from: -40, to: 40, label: "−40° → 40° · balanceo" },
-];
-
 type Editable = Omit<PlayerSettings, "updatedAt">;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -106,9 +100,6 @@ export default function SettingsPanel({
     }, delay);
   };
 
-  const span = cfg.rotTo - cfg.rotFrom;
-  const loops = span !== 0 && Math.abs(span) % 360 === 0;
-
   return (
     <section className={s.panel}>
       <div className={s.head}>
@@ -196,30 +187,8 @@ export default function SettingsPanel({
               <span className={s.unit}>°</span>
             </span>
           </div>
-          <div className={s.presets}>
-            {ROT_PRESETS.map((p) => (
-              <button
-                key={p.label}
-                className={cfg.rotFrom === p.from && cfg.rotTo === p.to ? s.on : ""}
-                onClick={() => update({ rotFrom: p.from, rotTo: p.to }, 0)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <p className={s.note}>
-            {span === 0
-              ? "Inicio y final iguales: el dibujo se queda quieto en ese ángulo."
-              : loops
-                ? Math.abs(span) === 360
-                  ? "Es una vuelta entera: gira sin parar."
-                  : `Son ${Math.abs(span) / 360} vueltas enteras: gira sin parar.`
-                : "No es una vuelta entera: va del inicio al final y vuelve, con suavidad."}{" "}
-            Cada dibujo nuevo empieza en el ángulo de inicio. Entre −360° y 360°.
-          </p>
-
           <div className={s.row}>
-            <span className={s.label}>Tiempo de inicio a final</span>
+            <span className={s.label}>Tiempo</span>
             <input
               className={s.slider}
               type="range"
@@ -228,7 +197,7 @@ export default function SettingsPanel({
               step={1}
               value={Math.min(60, cfg.rotSeconds)}
               onChange={(e) => update({ rotSeconds: Number(e.target.value) })}
-              aria-label="Segundos de inicio a final"
+              aria-label="Tiempo del giro en segundos"
             />
             <span className={s.value}>{cfg.rotSeconds} s</span>
           </div>
@@ -252,7 +221,7 @@ export default function SettingsPanel({
 
       <p className={s.keys}>
         Teclas en el player: <b>Espacio</b> pausa · <b>B</b> anterior · <b>N</b> siguiente · <b>M</b> nombre · <b>R</b>{" "}
-        aleatorio · <b>H</b> panel · <b>F</b> pantalla completa
+        aleatorio · <b>G</b> giro · <b>H</b> panel · <b>F</b> pantalla completa
       </p>
     </section>
   );

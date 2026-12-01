@@ -23,7 +23,8 @@ Post-moderation: every drawing comes out right away. Hiding or deleting one in `
 - **Name below the drawing:** shown / hidden.
 - **3D rotation (Y axis):** the drawing turns on its vertical axis with perspective.
   - **Start → end angle** (−360° to 360°, default 0° → 360°). If the difference is a whole number of turns it spins without stopping; if not (e.g. −40° → 40°) it goes back and forth smoothly. Each new drawing starts at the start angle.
-  - **Time from start to end** (seconds).
+  - **Time** (seconds from the start angle to the end angle).
+  - On turning it off (from the admin or with `G`) it doesn't stop abruptly: it keeps turning at the same speed until it's back at the start angle.
   - **Depth between strokes** (0 = flat card): each stroke floats at a different depth, the last one in front. Seen from the front it lines up exactly with the original drawing; when it turns, the layers separate.
 
 **Keys on the player:**
@@ -35,6 +36,7 @@ Post-moderation: every drawing comes out right away. Hiding or deleting one in `
 | `N` | next drawing |
 | `M` | show / hide the name (until the admin changes the settings again) |
 | `R` | random mode on / off |
+| `G` | 3D rotation on / off (on stopping, it keeps the same speed until it's back at the start angle) |
 | `H` | status panel · `F` full screen · double click = panel |
 
 URL parameters (all optional):

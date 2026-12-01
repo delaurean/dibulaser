@@ -76,6 +76,13 @@ export function rotationAngle(from: number, to: number, seconds: number, elapsed
   return from + (span * (1 - Math.cos(Math.PI * f))) / 2;
 }
 
+/** Cada cuántos segundos el giro vuelve al ángulo de inicio (0 = nunca se mueve). */
+export function rotationCycle(from: number, to: number, seconds: number): number {
+  const span = to - from;
+  if (span === 0 || seconds <= 0) return 0;
+  return Math.abs(span) % 360 === 0 ? seconds : seconds * 2;
+}
+
 /**
  * Proyección con perspectiva de un dibujo girando sobre el eje vertical (Y).
  * Cada trazo i de `count` flota a una profundidad distinta (el primero al fondo, el último delante),

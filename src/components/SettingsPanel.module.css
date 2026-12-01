@@ -128,11 +128,6 @@
   color: var(--muted);
   font-size: 14px;
 }
-.note {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
 .keys {
   margin: 0;
   font-size: 13px;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buildTimeline, drawTimelineAt, rotateY, rotationAngle, type Timeline } from "@/lib/draw";
+import { buildTimeline, drawTimelineAt, rotateY, rotationAngle, rotationCycle, type Timeline } from "@/lib/draw";
 import { fetchList, getDrawing, peekDrawing } from "@/lib/client";
 import { DEFAULT_SETTINGS, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import s from "./PlayerApp.module.css";
@@ -94,6 +94,7 @@ export default function PlayerApp() {
     let items: DrawingMeta[] = read<DrawingMeta[]>(K.list, []);
     let settings: PlayerSettings = { ...DEFAULT_SETTINGS, ...read<Partial<PlayerSettings>>(K.settings, {}) };
     let namesOverride: boolean | null = null; // tecla M; se olvida cuando el admin cambia los ajustes
+    let rotOverride: boolean | null = null; // tecla G; ídem
     let random = read<boolean>(K.random, false);
     let shown = new Set<string>(read<string[]>(K.shown, []));
     let lastCreated = -1;
@@ -105,7 +106,11 @@ export default function PlayerApp() {
     let current: Current | null = null;
     let phase: Phase = "idle";
     let phaseStart = 0;
-    let rotStart = 0; // cada dibujo empieza a girar desde el ángulo de inicio
+    // Giro: "on" gira · "stopping" se apagó y sigue igual hasta volver al ángulo de inicio ·
+    // "resting" quieto en el ángulo de inicio · "off" plano
+    let rotState: "off" | "on" | "stopping" | "resting" = "off";
+    let rotStart = 0; // cuándo empezó a girar (cada dibujo nuevo empieza en el ángulo de inicio)
+    let rotStopAt = 0; // segundos de giro en los que vuelve al inicio y se detiene
     let idleSince = 0;
     let frozenT = 0;
     let fadeDur = cfg.fade;
@@ -119,6 +124,7 @@ export default function PlayerApp() {
 
     const visibles = () => items.filter((i) => i.status === "visible");
     const showNames = () => namesOverride ?? settings.names;
+    const wantRotate = () => rotOverride ?? settings.rotate;
 
     const updateHud = () => {
       const vis = visibles();
@@ -131,10 +137,44 @@ export default function PlayerApp() {
         random,
         names: showNames(),
         speed: settings.speed,
-        rot: settings.rotate
-          ? `${settings.rotFrom}° → ${settings.rotTo}° en ${settings.rotSeconds} s · profundidad ${Math.round(settings.depth * 100)}%`
-          : "OFF",
+        rot:
+          (wantRotate()
+            ? `ON · ${settings.rotFrom}° → ${settings.rotTo}° · ${settings.rotSeconds} s · profundidad ${Math.round(settings.depth * 100)}%`
+            : rotState === "stopping"
+              ? "parando (vuelve al ángulo de inicio)"
+              : "OFF") + (rotOverride !== null ? " · cambiado con G" : ""),
       });
+    };
+
+    const setRotState = (s: typeof rotState) => {
+      if (rotState === s) return;
+      rotState = s;
+      updateHud();
+    };
+
+    /**
+     * Ángulo del giro en este instante, o null si el dibujo va plano.
+     * Al apagar el giro (G o admin) sigue a la misma velocidad hasta volver al ángulo de inicio y ahí se queda.
+     */
+    const currentAngle = (now: number): number | null => {
+      const { rotFrom, rotTo, rotSeconds } = settings;
+      const elapsed = (now - rotStart) / 1000;
+      if (wantRotate()) {
+        if (rotState === "off" || rotState === "resting") {
+          rotStart = now;
+          setRotState("on");
+          return rotFrom;
+        }
+        setRotState("on");
+      } else if (rotState === "on") {
+        const cycle = rotationCycle(rotFrom, rotTo, rotSeconds);
+        rotStopAt = cycle > 0 ? Math.ceil(elapsed / cycle - 1e-6) * cycle : 0;
+        setRotState("stopping");
+      }
+      if (rotState === "stopping" && elapsed >= rotStopAt) setRotState("resting");
+      if (rotState === "on" || rotState === "stopping") return rotationAngle(rotFrom, rotTo, rotSeconds, elapsed);
+      if (rotState === "resting") return rotFrom;
+      return null;
     };
 
     // Cola: sin aleatorio, por orden de llegada (primero lo no visto, luego en bucle).
@@ -210,6 +250,8 @@ export default function PlayerApp() {
         phase = speed === 0 || pausedAt !== null ? "hold" : "draw";
         phaseStart = clock();
         rotStart = phaseStart;
+        // dibujo nuevo: si el giro está activo empieza en el ángulo de inicio; si no, sale plano
+        rotState = wantRotate() ? "on" : "off";
       } catch {
         // sin datos (offline y sin caché): saltar
         shown.add(next.id);
@@ -254,7 +296,11 @@ export default function PlayerApp() {
       try {
         const res = await fetchList(cfg.event);
         items = res.items;
-        if (res.settings.updatedAt !== settings.updatedAt) namesOverride = null; // manda el admin
+        if (res.settings.updatedAt !== settings.updatedAt) {
+          // el admin cambió los ajustes: manda el admin sobre las teclas M y G
+          namesOverride = null;
+          rotOverride = null;
+        }
         settings = res.settings;
         online = true;
         warmCache();
@@ -341,9 +387,9 @@ export default function PlayerApp() {
       const ox = (W - side) / 2;
       const oy = (H - nameBand - side) / 2;
       ctx.globalAlpha = alpha;
-      if (settings.rotate) {
+      const deg = currentAngle(now);
+      if (deg !== null) {
         // rotación 3D sobre el eje Y, con perspectiva y capas de profundidad
-        const deg = rotationAngle(settings.rotFrom, settings.rotTo, settings.rotSeconds, (now - rotStart) / 1000);
         const xfFor = rotateY({ cx: ox + side / 2, cy: oy + side / 2, side, deg, depth: settings.depth, count: tl.strokes.length });
         drawTimelineAt(ctx, tl, t, side, side, xfFor, Math.cos((deg * Math.PI) / 180) < 0);
       } else {
@@ -396,6 +442,7 @@ export default function PlayerApp() {
       } else if (k === "n") leave();
       else if (k === "b") goBack();
       else if (k === "m" && !e.repeat) namesOverride = !showNames();
+      else if (k === "g" && !e.repeat) rotOverride = !wantRotate();
       else if (k === "r" && !e.repeat) {
         random = !random;
         write(K.random, random);
@@ -443,7 +490,7 @@ export default function PlayerApp() {
           </span>
           <span>Rotación 3D: {hud.rot}</span>
           <hr />
-          <span>Espacio pausa · B anterior · N siguiente · M nombre · R aleatorio · H panel · F pantalla completa</span>
+          <span>Espacio pausa · B anterior · N siguiente · M nombre · R aleatorio · G giro · H panel · F pantalla completa</span>
           <span className={s.small}>
             Velocidad y nombre por defecto: desde el admin. URL: ?hold=4&amp;max=15&amp;fade=0.8&amp;pad=0.08&amp;bg=000000&amp;e=main&amp;reset=1
           </span>
