@@ -127,6 +127,11 @@ export function frameXf(o: {
   return { xfFor, backToFront: o.deg !== null && Math.cos((o.deg * Math.PI) / 180) < 0 };
 }
 
+/** Segundos que tarda en ir del ángulo de inicio al final a `speed` grados por segundo (0 = quieto). */
+export function rotationSeconds(from: number, to: number, speed: number): number {
+  return speed > 0 ? Math.abs(to - from) / speed : 0;
+}
+
 /** Cada cuántos segundos el giro vuelve al ángulo de inicio (0 = nunca se mueve). */
 export function rotationCycle(from: number, to: number, seconds: number): number {
   const span = to - from;

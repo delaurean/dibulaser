@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { buildTimeline, drawTimelineAt, frameXf, rotationAngle, type Timeline } from "@/lib/draw";
+import { buildTimeline, drawTimelineAt, frameXf, rotationAngle, rotationSeconds, type Timeline } from "@/lib/draw";
 import { getDrawing } from "@/lib/client";
 import type { DrawingMeta, PlayerSettings } from "@/lib/types";
 
@@ -111,7 +111,7 @@ export default function Preview({ items, look }: { items: DrawingMeta[]; look: L
       const side = Math.min(size, size - nameBand) * (1 - 2 * PAD);
       const ox = (size - side) / 2;
       const oy = (size - nameBand - side) / 2;
-      const deg = s.rotate ? rotationAngle(s.rotFrom, s.rotTo, s.rotSeconds, (now - drawStart) / 1000) : null;
+      const deg = s.rotate ? rotationAngle(s.rotFrom, s.rotTo, rotationSeconds(s.rotFrom, s.rotTo, s.rotSpeed), (now - drawStart) / 1000) : null;
       const { xfFor, backToFront } = frameXf({
         ox,
         oy,

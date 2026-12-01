@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HttpError, saveSettings } from "@/lib/client";
-import { ROT_LIMIT, ROT_SECONDS, SPEED_MAX, type DrawingMeta, type PlayerSettings } from "@/lib/types";
+import { ROT_LIMIT, ROT_SPEED, SPEED_MAX, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import Preview from "./Preview";
 import s from "./SettingsPanel.module.css";
 
@@ -164,7 +164,7 @@ export default function SettingsPanel({
         <span className={s.title}>Player</span>
         <span className={s.caret}>{open ? "▴" : "▾"}</span>
         <span className={s.sum}>
-          Velocidad <b>{cfg.speed === 0 ? "0" : `${cfg.speed}×`}</b> · Nombre {onOff(cfg.names)} · Rotación {onOff(cfg.rotate)} · Onda{" "}
+          Velocidad trazo <b>{cfg.speed === 0 ? "0" : `${cfg.speed}×`}</b> · Nombre {onOff(cfg.names)} · Rotación {onOff(cfg.rotate)} · Onda{" "}
           {onOff(cfg.wave)}
         </span>
         <span className={`${s.state} ${state === "error" ? s.err : ""}`}>
@@ -188,7 +188,7 @@ export default function SettingsPanel({
               </div>
               <div className={s.group}>
                 <Slider
-                  label="Velocidad"
+                  label="Velocidad trazo"
                   value={cfg.speed}
                   min={0}
                   max={SPEED_MAX}
@@ -235,13 +235,13 @@ export default function SettingsPanel({
                       <span className={s.unit}>°</span>
                     </div>
                     <Slider
-                      label="Tiempo"
-                      value={Math.min(60, cfg.rotSeconds)}
-                      min={ROT_SECONDS.min}
-                      max={60}
+                      label="Velocidad de giro"
+                      value={cfg.rotSpeed}
+                      min={ROT_SPEED.min}
+                      max={ROT_SPEED.max}
                       step={1}
-                      shown={`${cfg.rotSeconds} s`}
-                      onChange={(v) => update({ rotSeconds: v })}
+                      shown={`${cfg.rotSpeed}°/s`}
+                      onChange={(v) => update({ rotSpeed: v })}
                     />
                     <Slider
                       label="Profundidad"

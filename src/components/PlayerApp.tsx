@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buildTimeline, drawTimelineAt, frameXf, rotationAngle, rotationCycle, type Timeline } from "@/lib/draw";
+import { buildTimeline, drawTimelineAt, frameXf, rotationAngle, rotationCycle, rotationSeconds, type Timeline } from "@/lib/draw";
 import { fetchList, getDrawing, peekDrawing } from "@/lib/client";
 import { DEFAULT_SETTINGS, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import s from "./PlayerApp.module.css";
@@ -141,7 +141,7 @@ export default function PlayerApp() {
         speed: settings.speed,
         rot:
           (wantRotate()
-            ? `ON · ${settings.rotFrom}° → ${settings.rotTo}° · ${settings.rotSeconds} s · profundidad ${Math.round(settings.depth * 100)}%`
+            ? `ON · ${settings.rotFrom}° → ${settings.rotTo}° · ${settings.rotSpeed}°/s · profundidad ${Math.round(settings.depth * 100)}%`
             : rotState === "stopping"
               ? "parando (vuelve al ángulo de inicio)"
               : "OFF") + (rotOverride !== null ? " · cambiado con G" : ""),
@@ -160,7 +160,8 @@ export default function PlayerApp() {
      * Al apagar el giro (G o admin) sigue a la misma velocidad hasta volver al ángulo de inicio y ahí se queda.
      */
     const currentAngle = (now: number): number | null => {
-      const { rotFrom, rotTo, rotSeconds } = settings;
+      const { rotFrom, rotTo } = settings;
+      const rotSeconds = rotationSeconds(rotFrom, rotTo, settings.rotSpeed);
       const elapsed = (now - rotStart) / 1000;
       if (wantRotate()) {
         if (rotState === "off" || rotState === "resting") {

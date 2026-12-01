@@ -49,8 +49,8 @@ export type PlayerSettings = {
   /** ángulo de inicio y de final (grados, −360..360). Si la diferencia es una vuelta entera, gira sin parar; si no, va y vuelve */
   rotFrom: number;
   rotTo: number;
-  /** segundos que tarda en ir del ángulo de inicio al de final */
-  rotSeconds: number;
+  /** velocidad de giro en grados por segundo */
+  rotSpeed: number;
   /** separación en profundidad entre trazos al girar (0 = plano, 1 = máxima) */
   depth: number;
   /** efecto onda: los trazos ondean como una bandera */
@@ -69,7 +69,7 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   rotate: false,
   rotFrom: 0,
   rotTo: 360,
-  rotSeconds: 10,
+  rotSpeed: 36, // = una vuelta cada 10 s
   depth: 0.4,
   wave: false,
   waveW: 0.5,
@@ -78,4 +78,4 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
 };
 export const SPEED_MAX = 4;
 export const ROT_LIMIT = 360;
-export const ROT_SECONDS = { min: 1, max: 120 };
+export const ROT_SPEED = { min: 5, max: 180 };
