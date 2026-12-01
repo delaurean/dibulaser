@@ -25,6 +25,7 @@ Post-moderation: every drawing comes out right away. Hiding or deleting one in `
   - **Start → end angle** (−360° to 360°, default 0° → 360°). If the difference is a whole number of turns it spins without stopping; if not (e.g. −40° → 40°) it goes back and forth smoothly. Each new drawing starts at the start angle.
   - **Time** (seconds from the start angle to the end angle).
   - On turning it off (from the admin or with `G`) it doesn't stop abruptly: it keeps turning at the same speed until it's back at the start angle.
+- **Wave:** the strokes wave like a flag (held on the left, waving more toward the right). **Width** = how long each wave is; **Height** = how much it moves. It combines with the rotation and with the rainbow.
   - **Depth between strokes** (0 = flat card): each stroke floats at a different depth, the last one in front. Seen from the front it lines up exactly with the original drawing; when it turns, the layers separate.
 
 **Keys on the player:**

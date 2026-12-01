@@ -5,17 +5,13 @@ import { HttpError, saveSettings } from "@/lib/client";
 import { ROT_LIMIT, ROT_SECONDS, SPEED_MAX, type PlayerSettings } from "@/lib/types";
 import s from "./SettingsPanel.module.css";
 
-const SPEED_PRESETS = [
-  { v: 0, label: "0 · final" },
-  { v: 0.5, label: "0.5 · lento" },
-  { v: 1, label: "1 · normal" },
-  { v: 2, label: "2 · rápido" },
-];
+const SPEEDS = [0, 0.5, 1, 2, 4];
 
 type Editable = Omit<PlayerSettings, "updatedAt">;
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+const speedLabel = (v: number) => (v === 0.5 ? ".5" : String(v));
 
 /** Campo numérico que acepta escribir "-" o vacío y solo guarda al salir del campo o pulsar Enter. */
 function NumberField({
@@ -56,6 +52,47 @@ function NumberField({
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
     />
+  );
+}
+
+function Switch({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={on} aria-label={label} className={`${s.switch} ${on ? s.switchOn : ""}`} onClick={onChange} />
+  );
+}
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  shown,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  shown: string;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className={s.row}>
+      <span className={s.label}>{label}</span>
+      <input
+        className={s.slider}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={label}
+      />
+      <span className={s.value}>{shown}</span>
+    </div>
   );
 }
 
@@ -105,70 +142,45 @@ export default function SettingsPanel({
       <div className={s.head}>
         <h2>Player</h2>
         <span className={`${s.state} ${state === "error" ? s.err : ""}`}>
-          {state === "saving"
-            ? "Guardando…"
-            : state === "saved"
-              ? "Guardado ✓ · el player lo aplica en unos segundos"
-              : state === "error"
-                ? "No se pudo guardar"
-                : ""}
+          {state === "saving" ? "Guardando…" : state === "saved" ? "Guardado ✓" : state === "error" ? "No se pudo guardar" : ""}
         </span>
       </div>
 
-      {/* Velocidad */}
-      <div className={s.row}>
-        <span className={s.label}>Velocidad de dibujo</span>
-        <input
-          className={s.slider}
-          type="range"
+      <div className={s.group}>
+        <Slider
+          label="Velocidad"
+          value={cfg.speed}
           min={0}
           max={SPEED_MAX}
           step={0.1}
-          value={cfg.speed}
-          onChange={(e) => update({ speed: Number(e.target.value) })}
-          aria-label="Velocidad de dibujo"
+          shown={cfg.speed === 0 ? "0" : `${cfg.speed}×`}
+          onChange={(v) => update({ speed: v })}
         />
-        <span className={s.value}>{cfg.speed === 0 ? "sin animación" : `${cfg.speed}×`}</span>
-      </div>
-      <div className={s.presets}>
-        {SPEED_PRESETS.map((p) => (
-          <button key={p.v} className={cfg.speed === p.v ? s.on : ""} onClick={() => update({ speed: p.v }, 0)}>
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Nombre */}
-      <div className={s.row}>
-        <span className={s.label}>Nombre debajo del dibujo</span>
-        <button
-          className={`${s.toggle} ${cfg.names ? s.toggleOn : ""}`}
-          onClick={() => update({ names: !cfg.names }, 0)}
-          aria-pressed={cfg.names}
-        >
-          <span className={s.knob} />
-          {cfg.names ? "Se muestra" : "Oculto"}
-        </button>
+        <div className={s.presets}>
+          {SPEEDS.map((v) => (
+            <button key={v} className={cfg.speed === v ? s.on : ""} onClick={() => update({ speed: v }, 0)}>
+              {speedLabel(v)}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Rotación 3D */}
-      <div className={s.row}>
-        <span className={s.label}>Rotación 3D (eje Y)</span>
-        <button
-          className={`${s.toggle} ${cfg.rotate ? s.toggleOn : ""}`}
-          onClick={() => update({ rotate: !cfg.rotate }, 0)}
-          aria-pressed={cfg.rotate}
-        >
-          <span className={s.knob} />
-          {cfg.rotate ? "Girando" : "Apagada"}
-        </button>
+      <div className={`${s.group} ${s.row}`}>
+        <span className={s.label}>Nombre</span>
+        <span className={s.spacer} />
+        <Switch on={cfg.names} label="Nombre" onChange={() => update({ names: !cfg.names }, 0)} />
       </div>
 
-      {cfg.rotate && (
-        <div className={s.sub}>
-          <div className={s.row}>
-            <span className={s.label}>Ángulo de inicio → final</span>
-            <span className={s.angles}>
+      <div className={s.group}>
+        <div className={s.row}>
+          <span className={s.label}>Rotación</span>
+          <span className={s.spacer} />
+          <Switch on={cfg.rotate} label="Rotación" onChange={() => update({ rotate: !cfg.rotate }, 0)} />
+        </div>
+        {cfg.rotate && (
+          <div className={s.sub}>
+            <div className={s.row}>
+              <span className={s.label}>inicio → final</span>
               <NumberField
                 label="Ángulo de inicio"
                 value={cfg.rotFrom}
@@ -185,44 +197,60 @@ export default function SettingsPanel({
                 onCommit={(v) => update({ rotTo: v }, 0)}
               />
               <span className={s.unit}>°</span>
-            </span>
-          </div>
-          <div className={s.row}>
-            <span className={s.label}>Tiempo</span>
-            <input
-              className={s.slider}
-              type="range"
+            </div>
+            <Slider
+              label="Tiempo"
+              value={Math.min(60, cfg.rotSeconds)}
               min={ROT_SECONDS.min}
               max={60}
               step={1}
-              value={Math.min(60, cfg.rotSeconds)}
-              onChange={(e) => update({ rotSeconds: Number(e.target.value) })}
-              aria-label="Tiempo del giro en segundos"
+              shown={`${cfg.rotSeconds} s`}
+              onChange={(v) => update({ rotSeconds: v })}
             />
-            <span className={s.value}>{cfg.rotSeconds} s</span>
-          </div>
-
-          <div className={s.row}>
-            <span className={s.label}>Profundidad entre trazos</span>
-            <input
-              className={s.slider}
-              type="range"
+            <Slider
+              label="Profundidad"
+              value={cfg.depth}
               min={0}
               max={1}
               step={0.05}
-              value={cfg.depth}
-              onChange={(e) => update({ depth: Number(e.target.value) })}
-              aria-label="Profundidad entre trazos"
+              shown={`${Math.round(cfg.depth * 100)}%`}
+              onChange={(v) => update({ depth: v })}
             />
-            <span className={s.value}>{cfg.depth === 0 ? "plano" : `${Math.round(cfg.depth * 100)}%`}</span>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      <p className={s.keys}>
-        Teclas en el player: <b>Espacio</b> pausa · <b>B</b> anterior · <b>N</b> siguiente · <b>M</b> nombre · <b>R</b>{" "}
-        aleatorio · <b>G</b> giro · <b>H</b> panel · <b>F</b> pantalla completa
-      </p>
+      <div className={s.group}>
+        <div className={s.row}>
+          <span className={s.label}>Onda</span>
+          <span className={s.spacer} />
+          <Switch on={cfg.wave} label="Onda" onChange={() => update({ wave: !cfg.wave }, 0)} />
+        </div>
+        {cfg.wave && (
+          <div className={s.sub}>
+            <Slider
+              label="Ancho"
+              value={cfg.waveW}
+              min={0}
+              max={1}
+              step={0.05}
+              shown={`${Math.round(cfg.waveW * 100)}%`}
+              onChange={(v) => update({ waveW: v })}
+            />
+            <Slider
+              label="Alto"
+              value={cfg.waveH}
+              min={0}
+              max={1}
+              step={0.05}
+              shown={`${Math.round(cfg.waveH * 100)}%`}
+              onChange={(v) => update({ waveH: v })}
+            />
+          </div>
+        )}
+      </div>
+
+      <p className={s.keys}>␣ pausa · B ‹ · N › · M nombre · R azar · G giro · H · F</p>
     </section>
   );
 }

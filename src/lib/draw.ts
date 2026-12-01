@@ -36,7 +36,25 @@ export function simplify(points: Point[], eps: number): Point[] {
  * Cómo pasar coordenadas 0..1 del dibujo a píxeles, y cuánto escalar el grosor.
  * Sin Xf se dibuja plano: (x, y) → (x·w, y·h).
  */
-export type Xf = { map: (x: number, y: number) => [number, number]; width: number };
+export type Xf = {
+  map: (x: number, y: number) => [number, number];
+  width: number;
+  /** true cuando la transformación dobla las líneas (onda): hay que trazar con puntos densos */
+  dense?: boolean;
+};
+
+/**
+ * Efecto bandera: cuánto se desplaza en vertical un punto en la posición x (0..1) en el instante t (s).
+ * Sujeta a la izquierda como un mástil: ondea más cuanto más a la derecha.
+ * width/height van de 0 a 1 (olas cortas → largas, nada → mucho).
+ */
+export function waveOffset(x: number, t: number, width: number, height: number): number {
+  if (height <= 0) return 0;
+  const lambda = 0.15 + width * 1.35; // largo de una ola, en anchos de lienzo
+  const amp = height * 0.12;
+  const phase = (2 * Math.PI * x) / lambda - (2 * Math.PI * t) / 1.6; // una ola cada 1,6 s
+  return amp * (0.2 + 0.8 * x) * Math.sin(phase);
+}
 
 const flat = (w: number, h: number) => (x: number, y: number): [number, number] => [x * w, y * h];
 
@@ -191,6 +209,7 @@ export function rainbowChunks(s: Stroke, pts: Point[], deg: number): Chunk[] {
 
 // los trazos terminados no cambian: se calculan una vez por trazo
 const chunkCache = new WeakMap<Point[], Chunk[]>();
+const sampleCache = new WeakMap<Point[], XY[]>();
 
 export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number, pts = s.points, xf?: Xf) {
   if (!pts.length) return;
@@ -220,6 +239,24 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, 
     return;
   }
   ctx.strokeStyle = s.color;
+  if (xf?.dense) {
+    // la onda dobla las rectas: se traza la curva con muchos puntos
+    let smp = pts === s.points ? sampleCache.get(pts) : undefined;
+    if (!smp) {
+      smp = sampleCurve(pts);
+      if (pts === s.points) sampleCache.set(pts, smp);
+    }
+    ctx.beginPath();
+    const [x0, y0] = xf.map(smp[0][0], smp[0][1]);
+    ctx.moveTo(x0, y0);
+    if (smp.length === 1) ctx.lineTo(x0 + 0.01, y0);
+    for (let i = 1; i < smp.length; i++) {
+      const [x, y] = xf.map(smp[i][0], smp[i][1]);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    return;
+  }
   strokePath(ctx, pts, w, h, xf);
   ctx.stroke();
 }

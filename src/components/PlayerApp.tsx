@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buildTimeline, drawTimelineAt, rotateY, rotationAngle, rotationCycle, type Timeline } from "@/lib/draw";
+import { buildTimeline, drawTimelineAt, rotateY, rotationAngle, rotationCycle, waveOffset, type Timeline, type Xf } from "@/lib/draw";
 import { fetchList, getDrawing, peekDrawing } from "@/lib/client";
 import { DEFAULT_SETTINGS, type DrawingMeta, type PlayerSettings } from "@/lib/types";
 import s from "./PlayerApp.module.css";
@@ -48,6 +48,7 @@ type Hud = {
   names: boolean;
   speed: number;
   rot: string;
+  wave: string;
 };
 
 const read = <T,>(key: string, fallback: T): T => {
@@ -76,6 +77,7 @@ export default function PlayerApp() {
     names: true,
     speed: 1,
     rot: "OFF",
+    wave: "OFF",
   });
   const [showHud, setShowHud] = useState(false);
   const [hint, setHint] = useState(true);
@@ -143,6 +145,7 @@ export default function PlayerApp() {
             : rotState === "stopping"
               ? "parando (vuelve al ángulo de inicio)"
               : "OFF") + (rotOverride !== null ? " · cambiado con G" : ""),
+        wave: settings.wave ? `ON · ancho ${Math.round(settings.waveW * 100)}% · alto ${Math.round(settings.waveH * 100)}%` : "OFF",
       });
     };
 
@@ -387,17 +390,24 @@ export default function PlayerApp() {
       const ox = (W - side) / 2;
       const oy = (H - nameBand - side) / 2;
       ctx.globalAlpha = alpha;
+      // dónde cae cada punto: plano, o girando en 3D sobre el eje Y (perspectiva + capas)
       const deg = currentAngle(now);
-      if (deg !== null) {
-        // rotación 3D sobre el eje Y, con perspectiva y capas de profundidad
-        const xfFor = rotateY({ cx: ox + side / 2, cy: oy + side / 2, side, deg, depth: settings.depth, count: tl.strokes.length });
-        drawTimelineAt(ctx, tl, t, side, side, xfFor, Math.cos((deg * Math.PI) / 180) < 0);
-      } else {
-        ctx.save();
-        ctx.translate(ox, oy);
-        drawTimelineAt(ctx, tl, t, side, side);
-        ctx.restore();
-      }
+      const flatXf: Xf = { map: (x, y) => [ox + x * side, oy + y * side], width: 1 };
+      const base: (i: number) => Xf =
+        deg !== null
+          ? rotateY({ cx: ox + side / 2, cy: oy + side / 2, side, deg, depth: settings.depth, count: tl.strokes.length })
+          : () => flatXf;
+      // efecto onda (bandera): desplaza cada punto en vertical antes de colocarlo
+      const { wave, waveW, waveH } = settings;
+      const secs = now / 1000;
+      const xfFor: (i: number) => Xf =
+        wave && waveH > 0
+          ? (i) => {
+              const b = base(i);
+              return { map: (x, y) => b.map(x, y + waveOffset(x, secs, waveW, waveH)), width: b.width, dense: true };
+            }
+          : base;
+      drawTimelineAt(ctx, tl, t, side, side, xfFor, deg !== null && Math.cos((deg * Math.PI) / 180) < 0);
 
       if (names) {
         const fs = Math.max(14, Math.min(W, H) * 0.04);
@@ -489,6 +499,7 @@ export default function PlayerApp() {
             {hud.speed === 0 ? "0 (sin animación)" : `${hud.speed}×`}
           </span>
           <span>Rotación 3D: {hud.rot}</span>
+          <span>Onda: {hud.wave}</span>
           <hr />
           <span>Espacio pausa · B anterior · N siguiente · M nombre · R aleatorio · G giro · H panel · F pantalla completa</span>
           <span className={s.small}>

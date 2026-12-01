@@ -53,6 +53,12 @@ export type PlayerSettings = {
   rotSeconds: number;
   /** separación en profundidad entre trazos al girar (0 = plano, 1 = máxima) */
   depth: number;
+  /** efecto onda: los trazos ondean como una bandera */
+  wave: boolean;
+  /** ancho de la ola (0..1 → de olas cortas a largas) */
+  waveW: number;
+  /** alto de la ola (0..1 → de nada a mucho) */
+  waveH: number;
   /** cuándo se cambiaron por última vez (ms) */
   updatedAt: number;
 };
@@ -65,6 +71,9 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   rotTo: 360,
   rotSeconds: 10,
   depth: 0.4,
+  wave: false,
+  waveW: 0.5,
+  waveH: 0.4,
   updatedAt: 0,
 };
 export const SPEED_MAX = 4;

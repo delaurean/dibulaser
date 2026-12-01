@@ -27,6 +27,9 @@ export function cleanSettings(v: unknown, base: PlayerSettings = DEFAULT_SETTING
     rotTo: num("rotTo", -ROT_LIMIT, ROT_LIMIT, 0),
     rotSeconds: num("rotSeconds", ROT_SECONDS.min, ROT_SECONDS.max, 1),
     depth: num("depth", 0, 1),
+    wave: bool("wave"),
+    waveW: num("waveW", 0, 1),
+    waveH: num("waveH", 0, 1),
     updatedAt: num("updatedAt", 0, Number.MAX_SAFE_INTEGER, 0),
   };
 }
